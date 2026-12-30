@@ -1,0 +1,15 @@
+name: MystroBot
+version: 1.0.0
+main: dev.mystro.bot.MystroBotPlugin
+api-version: '1.20'
+author: ratman4080
+description: Hosts the MystroMC Discord bot inside the server panel.
+commands:
+  mystrobot:
+    description: Manage the hosted Discord bot.
+    usage: /mystrobot <start|stop|restart|status|logs>
+    aliases: [mbot, discordbot]
+permissions:
+  mystrobot.admin:
+    description: Manage the hosted Discord bot.
+    default: op

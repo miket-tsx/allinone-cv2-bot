@@ -1,0 +1,32 @@
+# MystroBot - hosts the Discord bot inside the Minecraft server process tree.
+autostart: true
+
+# Leave empty to auto-detect: config path -> PATH -> bundled runtime -> download.
+node-path: ""
+
+# Node version downloaded when no runtime is found.
+node-version: "22.12.0"
+auto-download-node: true
+
+# Restart the bot automatically if it exits.
+restart-on-exit: true
+restart-delay-seconds: 5
+
+# Overrides DISCORD_TOKEN in the extracted .env when set.
+token: ""
+
+# Extra environment variables passed to the bot process.
+env: {}
+
+# Minecraft <-> Discord chat bridge (player chat -> bot HTTP -> Discord webhook).
+m2d:
+  enabled: true
+  port: 8765
+  secret: ""
+
+# Hosting panel (Pterodactyl client API). Filled in, the bot can read status,
+# power the server and run console commands from Discord (/mcstatus, /mcstart...).
+panel:
+  url: ""
+  api-key: ""
+  server-id: ""
