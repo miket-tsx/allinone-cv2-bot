@@ -1,117 +1,208 @@
-// Download a video from YouTube, Instagram and the other sites yt-dlp knows, and post it
-// straight into the channel. Nothing is kept: the file lands in a temp folder, gets uploaded,
-// and the folder is wiped whether that worked or not.
-const { execFile } = require('child_process');
+// Video and audio downloads from YouTube, Instagram, TikTok, X, Reddit, Twitch clips, SoundCloud
+// and the ~1,800 other sites yt-dlp supports. The file is shrunk to fit the server's upload
+// limit: first by picking a smaller format, then by re-encoding with ffmpeg. When even that
+// can't fit, you get the link back instead of a broken upload.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { AttachmentBuilder } = require('discord.js');
-const { card, C } = require('../lib/ui');
+const { card, C, trunc } = require('../lib/ui');
 const { assert, UserError, fmtDur } = require('../lib/util');
-const ytdlp = require('../lib/ytdlp');
+const bin = require('../lib/binaries');
 
-// Discord's upload cap is 25 MB without boosts, so aim just under it
-const LIMIT = 24 * 1024 * 1024;
-const MAX_FILES = 4;
-const KNOWN = /^https?:\/\/(www\.|m\.|music\.|vm\.)?(youtube\.com|youtu\.be|instagram\.com|instagr\.am|tiktok\.com|twitter\.com|x\.com|facebook\.com|reddit\.com|vimeo\.com)\//i;
+const MAX_MINUTES = () => Number(process.env.DOWNLOAD_MAX_MINUTES) || 20;
+const MAX_JOBS = 2; // downloads at once, across every server
+let jobs = 0;
 
-// Long videos at 720p blow past the upload cap, so drop the quality as the length grows
-const heightFor = (seconds) => (seconds > 900 ? 360 : seconds > 300 ? 480 : 720);
-
-function media(yt, args, timeout = 180_000) {
-  return new Promise((resolve, reject) => {
-    execFile(yt.command, [...yt.prefix, ...args], { timeout, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
-      if (err) {
-        const detail = String(stderr || err.message).split('\n').filter(Boolean).slice(-2).join(' ').slice(0, 200);
-        return reject(new UserError(err.killed ? 'That download took too long, so I stopped it.' : `yt-dlp couldn't grab that one. ${detail}`));
-      }
-      resolve(stdout);
-    });
-  });
+// Discord's upload limit for bots follows the server's boost level
+function limitMB(guild) {
+  if (process.env.DOWNLOAD_MAX_MB) return Number(process.env.DOWNLOAD_MAX_MB);
+  const tier = guild?.premiumTier || 0;
+  return tier >= 3 ? 100 : tier === 2 ? 50 : 10;
 }
 
-function filesIn(dir) {
-  return fs
+function extraArgs() {
+  const a = ['--no-playlist', '--no-warnings', '--restrict-filenames'];
+  // Instagram and some others want a logged-in session; export cookies.txt and point COOKIES_FILE at it
+  if (process.env.COOKIES_FILE && fs.existsSync(process.env.COOKIES_FILE))
+    a.push('--cookies', process.env.COOKIES_FILE);
+  return a;
+}
+
+function why(stderr) {
+  const line =
+    stderr
+      .split('\n')
+      .filter((l) => l.includes('ERROR'))
+      .pop() ||
+    stderr.split('\n').pop() ||
+    '';
+  if (/login|sign in|cookies|private/i.test(line))
+    return 'That post needs a logged-in account (private, age-restricted or login-walled). The owner can set COOKIES_FILE in .env.';
+  if (/Unsupported URL/i.test(line)) return "That site isn't supported.";
+  if (/not available|removed|404/i.test(line))
+    return 'That video is gone or not available where the bot is hosted.';
+  return `The download failed: ${trunc(line.replace(/^ERROR:\s*/, ''), 200)}`;
+}
+
+async function ytdlp(args, timeout) {
+  const { cmd, args: full } = await bin.ytdlpArgs([...extraArgs(), ...args]);
+  return bin.run(cmd, full, { timeout, maxBuffer: 64 * 1024 * 1024 });
+}
+
+async function probe(url) {
+  const r = await ytdlp(['-J', '--skip-download', url], 60_000);
+  if (!r.ok) throw new UserError(why(r.stderr));
+  const info = JSON.parse(r.stdout);
+  return {
+    title: info.title || 'video',
+    duration: info.duration || 0,
+    site: info.extractor_key || info.extractor || 'site',
+    url: info.webpage_url || url,
+    uploader: info.uploader || info.channel || '',
+  };
+}
+
+// Re-encode to hit a size: bitrate = size / duration, with a little headroom for the container
+async function shrink(file, info, maxBytes, audio) {
+  const ff = bin.getFfmpeg();
+  if (!ff || !info.duration) return null;
+  const totalKbps = Math.floor((maxBytes * 8 * 0.9) / info.duration / 1000);
+  const out = file.replace(/\.[^.]+$/, '') + (audio ? '.small.mp3' : '.small.mp4');
+  let args;
+  if (audio) {
+    if (totalKbps < 32) return null;
+    args = ['-y', '-i', file, '-vn', '-b:a', `${Math.min(totalKbps, 128)}k`, out];
+  } else {
+    const audioKbps = totalKbps > 400 ? 96 : 64;
+    const videoKbps = totalKbps - audioKbps;
+    if (videoKbps < 120) return null;
+    const height = videoKbps > 1500 ? 720 : videoKbps > 600 ? 480 : 360;
+    args = [
+      '-y',
+      '-i',
+      file,
+      '-vf',
+      `scale=-2:'min(${height},ih)'`,
+      '-c:v',
+      'libx264',
+      '-preset',
+      'veryfast',
+      '-b:v',
+      `${videoKbps}k`,
+      '-maxrate',
+      `${videoKbps}k`,
+      '-bufsize',
+      `${videoKbps * 2}k`,
+      '-c:a',
+      'aac',
+      '-b:a',
+      `${audioKbps}k`,
+      '-movflags',
+      '+faststart',
+      out,
+    ];
+  }
+  const r = await bin.run(ff, args, { timeout: 10 * 60_000 });
+  return r.ok && fs.existsSync(out) ? out : null;
+}
+
+async function download(url, { audio = false, maxBytes }) {
+  const info = await probe(url);
+  assert(
+    !info.duration || info.duration <= MAX_MINUTES() * 60,
+    `That's ${fmtDur(info.duration * 1000)} long. I only grab things up to ${MAX_MINUTES()} minutes.`,
+  );
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dl-'));
+  const mb = Math.floor(maxBytes / 1024 / 1024);
+  // Prefer a format that already fits, then fall back to small-ish ones that ffmpeg can shrink
+  const format = audio
+    ? ['-f', 'ba/b', '-x', '--audio-format', 'mp3', '--audio-quality', '5']
+    : [
+        '-f',
+        `b[filesize<${mb}M][ext=mp4]/b[filesize_approx<${mb}M][ext=mp4]/bv*[height<=720][filesize<${mb}M]+ba/bv*[height<=720]+ba/b[height<=720]/b`,
+        '-S',
+        'vcodec:h264,ext:mp4:m4a',
+        '--merge-output-format',
+        'mp4',
+      ];
+  const r = await ytdlp([...format, '-o', path.join(dir, 'file.%(ext)s'), info.url], 8 * 60_000);
+  const file = fs
     .readdirSync(dir)
-    .filter((f) => !f.endsWith('.part') && !f.endsWith('.ytdl'))
     .map((f) => path.join(dir, f))
-    .sort((a, b) => fs.statSync(b).size - fs.statSync(a).size);
+    .find((f) => !f.endsWith('.part') && !f.endsWith('.ytdl'));
+  if (!r.ok || !file) {
+    fs.rmSync(dir, { recursive: true, force: true });
+    throw new UserError(why(r.stderr));
+  }
+  let final = file;
+  if (fs.statSync(file).size > maxBytes) final = await shrink(file, info, maxBytes, audio);
+  if (final && fs.statSync(final).size > maxBytes) final = null;
+  return { info, dir, file: final, original: fs.statSync(file).size };
 }
 
-const safeName = (title, file) => {
-  const clean = String(title || 'video')
-    .replace(/[^\w\s.-]+/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 80);
-  return `${clean || 'video'}${path.extname(file) || '.mp4'}`;
-};
+const cleanup = (dir) => setTimeout(() => fs.rmSync(dir, { recursive: true, force: true }), 60_000);
 
 module.exports = [
   {
     name: 'download',
-    description: 'Grab a YouTube or Instagram video and post it here (nothing is saved)',
+    description: 'Download a video from YouTube, Instagram, TikTok, X, Reddit and more, and post it here',
+    aliases: ['dl', 'video', 'save'],
     defer: true,
-    cooldown: 15,
-    aliases: ['dl', 'ytdl'],
+    cooldown: 20,
     botPerms: ['AttachFiles'],
-    options: [{ name: 'url', type: 'string', required: true, description: 'Link to the video' }],
+    options: [
+      { name: 'link', type: 'string', required: true, rest: false, description: 'Link to the video or post' },
+      {
+        name: 'format',
+        type: 'string',
+        lower: true,
+        choices: ['video', 'audio'],
+        description: 'Video (default) or just the audio as mp3',
+      },
+    ],
     async run(ctx, a) {
-      const url = a.url.trim();
-      assert(/^https?:\/\//i.test(url), 'That needs to be a link, starting with http:// or https://');
-      if (!KNOWN.test(url)) assert(/^https?:\/\/[^\s/]+\.[a-z]{2,}/i.test(url), "That doesn't look like a video link.");
-      const yt = await ytdlp.bin();
-
-      // One quick metadata pass, so we know what we're dealing with and can size the quality
-      const meta = await media(yt, ['--no-playlist', '--skip-download', '--print', '%(title)s\t%(duration)s', url], 45_000);
-      const [title = 'video', secs = '0'] = meta.trim().split('\n')[0].split('\t');
-      const duration = Number(secs) || 0;
-      if (duration > 3600) throw new UserError("That's over an hour long. Discord wouldn't take the file anyway.");
-
-      const merged = !!ytdlp.ffmpeg();
-      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aio-dl-'));
-      let files = [];
-      let h = heightFor(duration);
+      const url = String(a.link).replace(/^<|>$/g, '');
+      assert(/^https?:\/\/\S+$/i.test(url), 'Give me a full link, starting with https://');
+      assert(jobs < MAX_JOBS, "I'm already downloading a couple of things. Try again in a minute.");
+      const audio = a.format === 'audio';
+      const maxBytes = limitMB(ctx.guild) * 1024 * 1024 - 256 * 1024;
+      jobs++;
+      let result;
       try {
-        // Two passes at most: try the nice quality, fall back to 360p if it's too heavy
-        for (;;) {
-          const fmt = merged
-            ? `bv*[height<=${h}][ext=mp4]+ba[ext=m4a]/b[height<=${h}][ext=mp4]/b[height<=${h}]/b`
-            : `b[height<=${h}][ext=mp4]/b[height<=${h}]/b`;
-          const args = ['--no-playlist', '--no-warnings', '--quiet', '-f', fmt, '-o', path.join(dir, 'media.%(ext)s')];
-          if (merged) args.push('--merge-output-format', 'mp4');
-          await media(yt, [...args, url]);
-
-          files = filesIn(dir);
-          assert(files.length, "I couldn't find a video on that link.");
-          const biggest = files.slice(0, MAX_FILES).reduce((n, f) => n + fs.statSync(f).size, 0);
-          if (biggest <= LIMIT) break;
-          if (h === 360) throw new UserError(`That one is ${(biggest / 1024 / 1024).toFixed(0)} MB even at 360p, and Discord stops at 25 MB.`);
-          // wipe and retry smaller
-          for (const f of files) fs.rmSync(f, { force: true });
-          h = 360;
-        }
-
-        const picked = files.slice(0, MAX_FILES);
-        const total = picked.reduce((n, f) => n + fs.statSync(f).size, 0);
-        const attachments = picked.map((f, i) =>
-          i === 0 ? new AttachmentBuilder(f, { name: safeName(title, f) }) : new AttachmentBuilder(f),
-        );
-        const payload = {
-          ...card({
-            title: `🎬 ${title.slice(0, 180)}`,
-            description: `${duration ? `${fmtDur(duration * 1000)} · ` : ''}${(total / 1024 / 1024).toFixed(1)} MB${h < heightFor(duration) ? ' · 360p (smaller to fit Discord)' : ''}\n<${url}>`,
-            footer: 'Nothing kept on my end',
-            color: C.info,
-          }),
-          files: attachments,
-        };
-        if (ctx.isSlash) await ctx.interaction.editReply(payload);
-        else await ctx.channel.send(payload);
-        return null;
+        await bin.getYtdlp().catch((e) => {
+          console.error('[download]', e.message);
+          throw new UserError(
+            "I couldn't find yt-dlp and couldn't download it either. The owner can set YTDLP_PATH in .env.",
+          );
+        });
+        result = await download(url, { audio, maxBytes });
       } finally {
-        fs.rmSync(dir, { recursive: true, force: true });
+        jobs--;
       }
+      const { info, dir, file, original } = result;
+      cleanup(dir);
+      const head = `**${trunc(info.title, 180)}**${info.uploader ? ` by ${trunc(info.uploader, 60)}` : ''} · ${info.site}${info.duration ? ` · ${fmtDur(info.duration * 1000)}` : ''}`;
+      if (!file)
+        return card({
+          title: '📦 Too big to upload',
+          description: `${head}\n\nIt's ${(original / 1048576).toFixed(1)} MB and this server's upload limit is ${limitMB(ctx.guild)} MB. Even squeezed down it wouldn't fit without turning to mush.\n[Open the original](${info.url})${audio ? '' : '\nTip: `format: audio` gets just the sound, which is much smaller.'}`,
+          color: C.warn,
+        });
+      const name = `${
+        info.title
+          .replace(/[^\w\- ]+/g, '')
+          .trim()
+          .slice(0, 60) || 'download'
+      }${path.extname(file)}`;
+      return {
+        components: [],
+        content: `${audio ? '🎵' : '🎬'} ${head}\n<${info.url}>`,
+        files: [{ attachment: file, name }],
+        allowedMentions: { parse: [] },
+      };
     },
   },
 ];
+
+module.exports.limitMB = limitMB;
+module.exports.download = download;

@@ -63,10 +63,14 @@ function inspect(message, cfg) {
   if (f.spam.on && history.filter((m) => now - m.at < f.spam.seconds * 1000).length > f.spam.count)
     return { filter: 'spam', detail: `${f.spam.count}+ messages in ${f.spam.seconds}s` };
   if (f.duplicates.on && content.length > 3) {
-    const same = history.filter((m) => now - m.at < f.duplicates.seconds * 1000 && m.content === content.toLowerCase());
-    if (same.length >= f.duplicates.count) return { filter: 'duplicates', detail: `sent the same thing ${same.length} times` };
+    const same = history.filter(
+      (m) => now - m.at < f.duplicates.seconds * 1000 && m.content === content.toLowerCase(),
+    );
+    if (same.length >= f.duplicates.count)
+      return { filter: 'duplicates', detail: `sent the same thing ${same.length} times` };
   }
-  const pings = message.mentions.users.size + message.mentions.roles.size + (message.mentions.everyone ? 5 : 0);
+  const pings =
+    message.mentions.users.size + message.mentions.roles.size + (message.mentions.everyone ? 5 : 0);
   if (f.mentions.on && pings > f.mentions.max) return { filter: 'mentions', detail: `${pings} mentions` };
   if (f.invites.on && INVITE.test(content)) return { filter: 'invites', detail: content.match(INVITE)[0] };
   if (f.links.on) {
@@ -84,7 +88,8 @@ function inspect(message, cfg) {
   }
   const emoji = content.match(EMOJI)?.length || 0;
   if (f.emoji.on && emoji > f.emoji.max) return { filter: 'emoji', detail: `${emoji} emoji` };
-  if (f.newlines.on && content.split('\n').length > f.newlines.max) return { filter: 'newlines', detail: `${content.split('\n').length} lines` };
+  if (f.newlines.on && content.split('\n').length > f.newlines.max)
+    return { filter: 'newlines', detail: `${content.split('\n').length} lines` };
   return null;
 }
 
@@ -92,7 +97,11 @@ function isExempt(message, cfg) {
   const m = message.member;
   if (!m || message.author.bot) return true;
   if (m.id === message.guild.ownerId || m.permissions.has(P.ManageMessages)) return true;
-  if (cfg.exemptChannels.includes(message.channel.id) || cfg.exemptChannels.includes(message.channel.parentId)) return true;
+  if (
+    cfg.exemptChannels.includes(message.channel.id) ||
+    cfg.exemptChannels.includes(message.channel.parentId)
+  )
+    return true;
   return m.roles.cache.some((r) => cfg.exemptRoles.includes(r.id));
 }
 
@@ -181,7 +190,9 @@ async function syncNative(guild) {
   const rules = await guild.autoModerationRules.fetch();
   const upsert = async (name, body) => {
     // Discord allows only one preset rule and one mention-spam rule per server, so reuse those by type
-    const existing = rules.find((r) => r.name === name || ([4, 5].includes(body.triggerType) && r.triggerType === body.triggerType));
+    const existing = rules.find(
+      (r) => r.name === name || ([4, 5].includes(body.triggerType) && r.triggerType === body.triggerType),
+    );
     return existing ? existing.edit(body) : guild.autoModerationRules.create({ name, eventType: 1, ...body });
   };
   const done = [];
@@ -204,7 +215,10 @@ async function syncNative(guild) {
   done.push("Discord's profanity, sexual content and slur lists");
   await upsert('Slash: mention spam', {
     triggerType: 5,
-    triggerMetadata: { mentionTotalLimit: Math.max(g.automod.filters.mentions.max + 1, 5), mentionRaidProtectionEnabled: true },
+    triggerMetadata: {
+      mentionTotalLimit: Math.max(g.automod.filters.mentions.max + 1, 5),
+      mentionRaidProtectionEnabled: true,
+    },
     actions: [{ type: 1 }],
     enabled: true,
   });

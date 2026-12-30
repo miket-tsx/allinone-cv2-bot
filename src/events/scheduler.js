@@ -25,7 +25,12 @@ async function runSchedules(client) {
     if (!isOn(s.guildId, 'schedules')) continue;
     const ch = await client.channels.fetch(s.channelId).catch(() => null);
     if (!ch?.isTextBased()) continue;
-    await ch.send({ ...card({ description: s.message, color: C.info }), allowedMentions: { parse: ['users', 'roles'] } }).catch(() => {});
+    await ch
+      .send({
+        ...card({ description: s.message, color: C.info }),
+        allowedMentions: { parse: ['users', 'roles'] },
+      })
+      .catch(() => {});
   }
 }
 
@@ -33,12 +38,18 @@ async function alert(client, f, item) {
   const ch = await client.channels.fetch(f.channelId).catch(() => null);
   if (!ch?.isTextBased()) return;
   const text = f.message
-    ? f.message.replaceAll('{title}', item.title).replaceAll('{url}', item.url).replaceAll('{everyone}', '@everyone')
+    ? f.message
+        .replaceAll('{title}', item.title)
+        .replaceAll('{url}', item.url)
+        .replaceAll('{everyone}', '@everyone')
     : item.live
       ? `**${f.label}** is live on Twitch!`
       : `New from **${f.label}**`;
   await ch.send({
-    ...card({ description: `${ICON[f.type]} ${text}\n### [${trunc(item.title, 200)}](${item.url})`, color: f.type === 'twitch' ? 0x9146ff : C.info }),
+    ...card({
+      description: `${ICON[f.type]} ${text}\n### [${trunc(item.title, 200)}](${item.url})`,
+      color: f.type === 'twitch' ? 0x9146ff : C.info,
+    }),
     allowedMentions: { parse: f.message?.includes('{everyone}') ? ['everyone'] : [] },
   });
   // Components V2 has no link previews, so the bare link goes underneath for the video/stream embed
@@ -74,7 +85,11 @@ async function runBirthdays(client) {
     if (!cfg?.channel || cfg.lastRun === day || !isOn(guild.id, 'birthdays')) continue;
     cfg.lastRun = day;
     // Yesterday's birthday people lose the role
-    for (const id of cfg.roleHolders) await guild.members.cache.get(id)?.roles.remove(cfg.role).catch(() => {});
+    for (const id of cfg.roleHolders)
+      await guild.members.cache
+        .get(id)
+        ?.roles.remove(cfg.role)
+        .catch(() => {});
     cfg.roleHolders = [];
     const members = await guild.members.fetch().catch(() => null);
     if (!members) continue;
@@ -83,11 +98,23 @@ async function runBirthdays(client) {
       if (m.user.bot || db.data.users[m.id]?.birthday !== today()) continue;
       await ch
         ?.send({
-          ...card({ description: cfg.message.replaceAll('{user}', `<@${m.id}>`).replaceAll('{username}', m.user.username), color: C.fun }),
+          ...card({
+            description: cfg.message
+              .replaceAll('{user}', `<@${m.id}>`)
+              .replaceAll('{username}', m.user.username),
+            color: C.fun,
+          }),
           allowedMentions: { users: [m.id] },
         })
         .catch(() => {});
-      if (cfg.role && (await m.roles.add(cfg.role, 'Birthday!').then(() => true).catch(() => false))) cfg.roleHolders.push(m.id);
+      if (
+        cfg.role &&
+        (await m.roles
+          .add(cfg.role, 'Birthday!')
+          .then(() => true)
+          .catch(() => false))
+      )
+        cfg.roleHolders.push(m.id);
     }
   }
   db.save();

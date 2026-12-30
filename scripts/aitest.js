@@ -12,13 +12,33 @@ const agent = require('../src/ai/agent');
 
 // --- fake Groq: replays a script of responses and records what it was sent ---
 let script = [];
+let modelList = [
+  'openai/gpt-oss-120b',
+  'openai/gpt-oss-20b',
+  'qwen/qwen3.8-27b',
+  'openai/gpt-oss-safeguard-20b',
+];
 const sentToGroq = [];
 global.fetch = async (url, init) => {
   assert(url.includes('api.groq.com'), `unexpected fetch to ${url}`);
+  if (url.endsWith('/models'))
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ data: modelList.map((id) => ({ id, active: true })) }),
+    };
   const body = JSON.parse(init.body);
   sentToGroq.push(body);
   const next = script.shift();
   assert(next, 'Groq was called more times than the test expected');
+  // { error: {status, body} } in the script fakes a failed call
+  if (next.error)
+    return {
+      ok: false,
+      status: next.error.status,
+      headers: new Map(),
+      text: async () => JSON.stringify({ error: next.error.body }),
+    };
   return {
     ok: true,
     status: 200,
@@ -119,10 +139,14 @@ const client = { user: { id: '600000000000000001', username: 'Slash' } };
   // 1. Catalogue shape
   const ownerOnly = [...commands.values()].filter((c) => c.ownerOnly).length;
   assert(cat.actions.size >= 100, `expected at least 100 server actions, got ${cat.actions.size}`);
-  assert.strictEqual(cat.total, cat.actions.size + commands.size, 'every action and command should be a capability');
+  assert.strictEqual(
+    cat.total,
+    cat.actions.size + commands.size,
+    'every action and command should be a capability',
+  );
   assert(cat.total >= 691, `capabilities went down to ${cat.total}`);
   for (const a of cat.actions.values()) {
-    assert(/^[a-z_]{3,64}$/.test(a.name), `bad tool name ${a.name}`);
+    assert(/^[a-z0-9_]{3,64}$/.test(a.name), `bad tool name ${a.name}`);
     assert(a.description.length <= 200, `${a.name} description too long`);
     assert(typeof a.run === 'function', `${a.name} has no run()`);
     if (a.danger) assert(a.confirm, `${a.name} is dangerous but doesn't ask for confirmation`);
@@ -241,10 +265,10 @@ const client = { user: { id: '600000000000000001', username: 'Slash' } };
     const { guild, modRole } = fakeGuild();
     const { message, replies } = fakeMessage(guild, [], modRole);
     script = [
-      { content: '{"groups":["cmd_math"]}' },
+      { content: '{"groups":["cmd_math_1"]}' },
       {
         content: null,
-        tool_calls: [toolCall('run_math_command', { command: 'calc', args: '12 * 12' }, 'm')],
+        tool_calls: [toolCall('run_math_1_command', { command: 'calc', args: '12 * 12' }, 'm')],
       },
       { content: '12 times 12 is 144.' },
     ];
@@ -264,8 +288,14 @@ const client = { user: { id: '600000000000000001', username: 'Slash' } };
   {
     const { guild, modRole } = fakeGuild();
     const { message, replies, setClick } = fakeMessage(guild, [P.ManageRoles], modRole);
-    const calls = Array.from({ length: 12 }, (_, i) => toolCall('create_role', { name: `Team ${i + 1}` }, `t${i}`));
-    script = [{ content: '{"groups":["roles"]}' }, { content: null, tool_calls: calls }, { content: 'Making 12 team roles.' }];
+    const calls = Array.from({ length: 12 }, (_, i) =>
+      toolCall('create_role', { name: `Team ${i + 1}` }, `t${i}`),
+    );
+    script = [
+      { content: '{"groups":["roles"]}' },
+      { content: null, tool_calls: calls },
+      { content: 'Making 12 team roles.' },
+    ];
     const cards = [];
     setClick([
       { customId: 'aistaff:confirm', user: { id: message.author.id }, update: async (p) => cards.push(p) },
@@ -284,8 +314,14 @@ const client = { user: { id: '600000000000000001', username: 'Slash' } };
   {
     const { guild, modRole } = fakeGuild();
     const { message, setClick } = fakeMessage(guild, [P.ManageRoles], modRole);
-    const calls = Array.from({ length: 10 }, (_, i) => toolCall('create_role', { name: `Lvl ${i + 1}` }, `l${i}`));
-    script = [{ content: '{"groups":["roles"]}' }, { content: null, tool_calls: calls }, { content: 'Ten level roles.' }];
+    const calls = Array.from({ length: 10 }, (_, i) =>
+      toolCall('create_role', { name: `Lvl ${i + 1}` }, `l${i}`),
+    );
+    script = [
+      { content: '{"groups":["roles"]}' },
+      { content: null, tool_calls: calls },
+      { content: 'Ten level roles.' },
+    ];
     setClick([{ customId: 'aistaff:all', user: { id: message.author.id }, update: async () => {} }]);
     await agent.handle(client, message, 'make 10 level roles');
     assert.strictEqual(guild.roles.cache.filter((r) => r.name.startsWith('Lvl ')).size, 10);
@@ -296,16 +332,24 @@ const client = { user: { id: '600000000000000001', username: 'Slash' } };
   {
     const { guild, modRole } = fakeGuild();
     const { message, replies } = fakeMessage(guild, [], modRole);
-    message.attachments.set('1', { contentType: 'image/png', size: 1000, url: 'https://cdn.example/shot.png' });
+    message.attachments.set('1', {
+      contentType: 'image/png',
+      size: 1000,
+      url: 'https://cdn.example/shot.png',
+    });
     script = [{ content: '{"groups":[]}' }, { content: 'That screenshot shows a permissions error.' }];
     sentToGroq.length = 0;
     await agent.handle(client, message, 'what does this error mean?');
     const req = sentToGroq[1];
-    assert.strictEqual(req.model, process.env.GROQ_VISION_MODEL || 'qwen/qwen3.8-27b', `vision request should use the vision model, got ${req.model}`);
+    assert(req.model === 'qwen/qwen3.8-27b', `vision request should use a vision model, got ${req.model}`);
     const parts = req.messages.at(-1).content;
-    assert(Array.isArray(parts) && parts.some((p) => p.type === 'image_url' && p.image_url.url.includes('shot.png')), 'image should be attached');
+    assert(
+      Array.isArray(parts) &&
+        parts.some((p) => p.type === 'image_url' && p.image_url.url.includes('shot.png')),
+      'image should be attached',
+    );
     assert(JSON.stringify(replies.at(-1)).includes('permissions error'));
-    console.log('✔ vision: image went to the vision model as an image part');
+    console.log('✔ vision: image went to Qwen 3.8 as an image part');
   }
 
   // 9. Memories and matching docs are in the system prompt
@@ -313,8 +357,18 @@ const client = { user: { id: '600000000000000001', username: 'Slash' } };
     const knowledge = require('../src/ai/knowledge');
     const { guild, modRole } = fakeGuild();
     knowledge.remember(guild.id, 'The staff role is called Guardians', 'x');
-    knowledge.addDoc(guild.id, 'Rules', 'Rule 1: be kind.\n\nRule 2: no advertising other servers in any channel.\n\nRule 3: English only in general.', 'x');
-    knowledge.addDoc(guild.id, 'Events', 'Movie night is every Friday at 8pm in the cinema voice channel.', 'x');
+    knowledge.addDoc(
+      guild.id,
+      'Rules',
+      'Rule 1: be kind.\n\nRule 2: no advertising other servers in any channel.\n\nRule 3: English only in general.',
+      'x',
+    );
+    knowledge.addDoc(
+      guild.id,
+      'Events',
+      'Movie night is every Friday at 8pm in the cinema voice channel.',
+      'x',
+    );
     const { message } = fakeMessage(guild, [], modRole);
     script = [{ content: '{"groups":[]}' }, { content: 'Advertising is not allowed (Rules).' }];
     sentToGroq.length = 0;
@@ -326,17 +380,77 @@ const client = { user: { id: '600000000000000001', username: 'Slash' } };
     console.log('✔ memory and docs: remembered fact and the relevant doc section went into the prompt');
   }
 
-  // 10. The prompt file's placeholders are filled and no leftover {{...}} reaches the model
+  // 10. A retired model in .env is swapped for a working one, and the reason is logged
+  {
+    const groq = require('../src/ai/groq');
+    groq._reset();
+    process.env.GROQ_MODEL = 'llama-3.3-70b-versatile';
+    const { guild, modRole } = fakeGuild();
+    const { message, replies } = fakeMessage(guild, [], modRole);
+    const retired = {
+      status: 400,
+      body: {
+        message: 'The model `llama-3.3-70b-versatile` has been decommissioned and is no longer supported.',
+        type: 'invalid_request_error',
+        code: 'model_decommissioned',
+      },
+    };
+    script = [{ content: '{"groups":[]}' }, { error: retired }, { content: 'Hey! All good here.' }];
+    sentToGroq.length = 0;
+    await agent.handle(client, message, 'hello');
+    assert.strictEqual(sentToGroq[1].model, 'llama-3.3-70b-versatile');
+    assert.strictEqual(sentToGroq[2].model, 'openai/gpt-oss-120b', 'should retry on a model that exists');
+    assert.strictEqual(sentToGroq[2].reasoning_effort, 'low');
+    assert(JSON.stringify(replies.at(-1)).includes('All good here'));
+    // the swap sticks, so the next request goes straight to the working model
+    script = [{ content: '{"groups":[]}' }, { content: 'Still here.' }];
+    sentToGroq.length = 0;
+    await agent.handle(client, fakeMessage(guild, [], modRole).message, 'you there?');
+    assert.strictEqual(sentToGroq[1].model, 'openai/gpt-oss-120b');
+    delete process.env.GROQ_MODEL;
+    console.log('✔ retired model in .env: swapped to openai/gpt-oss-120b automatically, answer delivered');
+  }
+
+  // 11. Real Groq errors reach the user instead of a vague "didn't play nice"
   {
     const { guild, modRole } = fakeGuild();
-    const { message } = fakeMessage(guild, [], modRole);
-    script = [{ content: '{"groups":[]}' }, { content: 'Hey!' }];
-    sentToGroq.length = 0;
+    const { message, replies } = fakeMessage(guild, [], modRole);
+    script = [
+      { content: '{"groups":[]}' },
+      {
+        error: {
+          status: 400,
+          body: { message: "'messages.1' : property 'foo' is unsupported", type: 'invalid_request_error' },
+        },
+      },
+    ];
     await agent.handle(client, message, 'hi');
-    const sys = sentToGroq[1].messages[0].content;
-    assert(!sys.includes('{{'), 'prompt placeholders should all be filled in');
-    assert(sys.includes(guild.name), 'the prompt should know which server it is in');
-    console.log('✔ prompt file: placeholders filled, server name included');
+    const out = JSON.stringify(replies.at(-1));
+    assert(out.includes("property 'foo' is unsupported") && !out.includes('play nice'), out);
+    console.log("✔ errors: Groq's actual message is shown in the reply");
+  }
+
+  // 12. Every request stays under the free-tier token budget, even for the biggest groups
+  {
+    const { guild, modRole } = fakeGuild();
+    const { message } = fakeMessage(guild, [P.Administrator], modRole);
+    const gsize = (g) =>
+      JSON.stringify([
+        ...g.actions.map(caps.actionTool),
+        ...(g.commands.length ? [caps.commandTool(g), caps.commandCatalogue(g)] : []),
+      ]).length;
+    const biggest = [...cat.groups.values()]
+      .sort((x, y) => gsize(y) - gsize(x))
+      .slice(0, 4)
+      .map((g) => g.name);
+    script = [{ content: JSON.stringify({ groups: biggest }) }, { content: 'ok' }];
+    sentToGroq.length = 0;
+    await agent.handle(client, message, 'do lots of things');
+    const size = Math.ceil(
+      JSON.stringify({ m: sentToGroq[1].messages, t: sentToGroq[1].tools }).length / 3.5,
+    );
+    assert(size < 6000, `request is ~${size} tokens, too big for the 8K/min free tier`);
+    console.log(`✔ token budget: worst-case request ~${size} tokens (free tier allows 8K a minute)`);
   }
 
   console.log('✔ all AI staff checks passed');

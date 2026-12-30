@@ -15,16 +15,20 @@ module.exports = {
       at: Date.now(),
       url: newM.url,
     });
-    sendLog(newM.guild, {
-      channelId: newM.channel.id,
-      title: 'Someone had second thoughts ✏️',
-      color: C.warn,
-      fields: [
-        ['Who', `<@${newM.author.id}>`],
-        ['Where', `<#${newM.channel.id}> · [take me there](${newM.url})`],
-        ['Before', trunc(oldM.content || '*(nothing here)*', 400)],
-        ['After', trunc(newM.content || '*(nothing here)*', 400)],
-      ],
-    }, 'messages');
+    sendLog(
+      newM.guild,
+      {
+        channelId: newM.channel.id,
+        title: 'Someone had second thoughts ✏️',
+        color: C.warn,
+        fields: [
+          ['Who', `<@${newM.author.id}>`],
+          ['Where', `<#${newM.channel.id}> · [take me there](${newM.url})`],
+          ['Before', trunc(oldM.content || '*(nothing here)*', 400)],
+          ['After', trunc(newM.content || '*(nothing here)*', 400)],
+        ],
+      },
+      'messages',
+    );
   },
 };

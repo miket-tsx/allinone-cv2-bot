@@ -9,7 +9,13 @@ process.env.DB_FILE = path.join(os.tmpdir(), `featuretest-${process.pid}.json`);
 delete process.env.GROQ_API_KEY;
 
 const assert = require('assert');
-const { Collection, PermissionsBitField, PermissionFlagsBits: P, AuditLogEvent: A, ChannelType } = require('discord.js');
+const {
+  Collection,
+  PermissionsBitField,
+  PermissionFlagsBits: P,
+  AuditLogEvent: A,
+  ChannelType,
+} = require('discord.js');
 const db = require('../src/lib/db');
 const { loadCommands, slashCommands, resolveSlash, slashLabel } = require('../src/lib/registry');
 
@@ -44,7 +50,12 @@ function fakeGuild() {
       messages: { fetch: async (mid) => ch.posted.find((m) => m.id === mid) || null },
       posted: [],
       send: async (p) => {
-        const m = { id: id(), payload: p, edit: async (q) => (m.payload = q), delete: async () => (ch.posted = ch.posted.filter((x) => x !== m)) };
+        const m = {
+          id: id(),
+          payload: p,
+          edit: async (q) => (m.payload = q),
+          delete: async () => (ch.posted = ch.posted.filter((x) => x !== m)),
+        };
         ch.posted.push(m);
         sent.push({ channel: name, payload: p });
         return m;
@@ -111,7 +122,12 @@ const tick = () => new Promise((r) => setTimeout(r, 20));
 
 (async () => {
   const { commands, aliases } = loadCommands();
-  const client = { user: { id: '2', username: 'Slash' }, commands, aliases, channels: { fetch: async () => null } };
+  const client = {
+    user: { id: '2', username: 'Slash' },
+    commands,
+    aliases,
+    channels: { fetch: async () => null },
+  };
 
   // 1. Slash: exactly 100, groups within Discord's limits, and subcommands map back to commands
   {
@@ -170,14 +186,21 @@ const tick = () => new Promise((r) => setTimeout(r, 20));
     const wrong = fakeMessage(ch, b, '7');
     await messageCreate.run(client, wrong);
     assert(cfg.current === 0 && cfg.best === 3 && text(wrong.replies).includes('ruined it at **3**'));
-    console.log('✔ counting: 1, 1+1, 3 counted; double count removed; chat ignored; wrong number reset (best 3)');
+    console.log(
+      '✔ counting: 1, 1+1, 3 counted; double count removed; chat ignored; wrong number reset (best 3)',
+    );
   }
 
   // 4. Custom commands: fire with placeholders, built-ins win, feature switch turns them off
   {
     const { guild, addChannel, sent } = fakeGuild();
     const ch = addChannel('general');
-    db.guild(guild.id).customCommands.rules = { response: 'Hi {user}, read the rules of {server}! {args}', by: '1', uses: 0, created: 0 };
+    db.guild(guild.id).customCommands.rules = {
+      response: 'Hi {user}, read the rules of {server}! {args}',
+      by: '1',
+      uses: 0,
+      created: 0,
+    };
     const user = fakeMember(guild);
     await messageCreate.run(client, fakeMessage(ch, user, '!rules please'));
     assert(text(sent.at(-1)).includes(`Hi <@${user.id}>, read the rules of Feature Den! please`));
@@ -215,7 +238,10 @@ const tick = () => new Promise((r) => setTimeout(r, 20));
     const joiners = Array.from({ length: 7 }, () => fakeMember(guild));
     for (const m of joiners) await security.onJoin(m);
     assert(g.antiraid.raidUntil > Date.now(), 'raid mode should be on');
-    assert(joiners.slice(4).every((m) => m.punished.includes('kick')), 'joins from the 5th on should be kicked');
+    assert(
+      joiners.slice(4).every((m) => m.punished.includes('kick')),
+      'joins from the 5th on should be kicked',
+    );
     assert(!joiners[0].punished.length, 'people who joined before the raid are left alone');
     assert(text(sent).includes('Raid detected'));
     const baby = fakeMember(guild);
@@ -233,16 +259,30 @@ const tick = () => new Promise((r) => setTimeout(r, 20));
     const g = db.guild(guild.id);
     g.antinuke.enabled = true;
     const rogue = fakeMember(guild);
-    rogue.roles.cache.set('r1', { id: 'r1', managed: false, name: 'Admin', permissions: new PermissionsBitField([P.Administrator]) });
-    rogue.roles.cache.set('r2', { id: 'r2', managed: false, name: 'Fan', permissions: new PermissionsBitField([]) });
-    for (let i = 0; i < 3; i++) await security.onAudit({ action: A.ChannelDelete, executorId: rogue.id }, guild);
+    rogue.roles.cache.set('r1', {
+      id: 'r1',
+      managed: false,
+      name: 'Admin',
+      permissions: new PermissionsBitField([P.Administrator]),
+    });
+    rogue.roles.cache.set('r2', {
+      id: 'r2',
+      managed: false,
+      name: 'Fan',
+      permissions: new PermissionsBitField([]),
+    });
+    for (let i = 0; i < 3; i++)
+      await security.onAudit({ action: A.ChannelDelete, executorId: rogue.id }, guild);
     const stripped = rogue.roles.removed[0];
     assert(stripped && stripped.has('r1') && !stripped.has('r2'), 'only the admin role should be stripped');
     const trusted = fakeMember(guild);
     g.antinuke.whitelist.push(trusted.id);
-    for (let i = 0; i < 5; i++) await security.onAudit({ action: A.ChannelDelete, executorId: trusted.id }, guild);
+    for (let i = 0; i < 5; i++)
+      await security.onAudit({ action: A.ChannelDelete, executorId: trusted.id }, guild);
     assert(!trusted.roles.removed.length);
-    console.log('✔ anti-nuke: 3 channel deletes -> admin role stripped (other roles kept); trusted user ignored');
+    console.log(
+      '✔ anti-nuke: 3 channel deletes -> admin role stripped (other roles kept); trusted user ignored',
+    );
   }
 
   // 8. Starboard and reaction roles from reaction events
@@ -258,7 +298,12 @@ const tick = () => new Promise((r) => setTimeout(r, 20));
     msg.author.displayAvatarURL = () => 'https://cdn.example/a.png';
     ch.name = 'general';
     let starrers = new Collection();
-    const reaction = { partial: false, emoji: { name: '⭐', id: null }, message: msg, users: { fetch: async () => starrers } };
+    const reaction = {
+      partial: false,
+      emoji: { name: '⭐', id: null },
+      message: msg,
+      users: { fetch: async () => starrers },
+    };
     const fan = (i) => ({ id: `f${i}`, bot: false, partial: false });
     starrers.set('f1', fan(1));
     await addEvent.run(client, reaction, fan(1));
@@ -272,7 +317,16 @@ const tick = () => new Promise((r) => setTimeout(r, 20));
 
     g.selfRoles.reactions[msg.id] = { channel: ch.id, map: { '🎮': 'gamer-role' } };
     const reactor = fakeMember(guild);
-    await addEvent.run(client, { partial: false, emoji: { name: '🎮', id: null }, message: msg, users: { fetch: async () => new Collection() } }, { id: reactor.id, bot: false });
+    await addEvent.run(
+      client,
+      {
+        partial: false,
+        emoji: { name: '🎮', id: null },
+        message: msg,
+        users: { fetch: async () => new Collection() },
+      },
+      { id: reactor.id, bot: false },
+    );
     assert.deepStrictEqual(reactor.roles.added, ['gamer-role']);
     console.log('✔ starboard posts at 2 stars and is removed below it; reaction role given on 🎮');
   }
@@ -283,13 +337,30 @@ const tick = () => new Promise((r) => setTimeout(r, 20));
     const { guild, addChannel } = fakeGuild();
     const ch = addChannel('announcements');
     const c = { ...client, channels: { fetch: async (cid) => guild.channels.cache.get(cid) } };
-    db.data.schedules.push({ id: 'once1', guildId: guild.id, channelId: ch.id, message: 'One time', next: Date.now() - 1000, every: null });
-    db.data.schedules.push({ id: 'rep1', guildId: guild.id, channelId: ch.id, message: 'Daily', next: Date.now() - 3 * 86400_000 - 1000, every: 86400_000 });
+    db.data.schedules.push({
+      id: 'once1',
+      guildId: guild.id,
+      channelId: ch.id,
+      message: 'One time',
+      next: Date.now() - 1000,
+      every: null,
+    });
+    db.data.schedules.push({
+      id: 'rep1',
+      guildId: guild.id,
+      channelId: ch.id,
+      message: 'Daily',
+      next: Date.now() - 3 * 86400_000 - 1000,
+      every: 86400_000,
+    });
     await scheduler.runSchedules(c);
     assert.strictEqual(ch.posted.length, 2, 'both should post exactly once');
     assert(!db.data.schedules.some((s) => s.id === 'once1'), 'one-off should be removed');
     const rep = db.data.schedules.find((s) => s.id === 'rep1');
-    assert(rep.next > Date.now() && rep.next < Date.now() + 86400_000, 'repeat should move to the next future slot');
+    assert(
+      rep.next > Date.now() && rep.next < Date.now() + 86400_000,
+      'repeat should move to the next future slot',
+    );
     console.log('✔ scheduler: one-off posted and removed; 3-day-late repeat posted once and moved forward');
   }
 
@@ -298,7 +369,10 @@ const tick = () => new Promise((r) => setTimeout(r, 20));
     const feeds = require('../src/lib/feeds');
     const yt = `<feed><entry><id>yt:video:abc</id><yt:videoId>abc</yt:videoId><title>Big &amp; New</title><link rel="alternate" href="https://www.youtube.com/watch?v=abc"/><author><name>Chan</name></author></entry></feed>`;
     const [v] = feeds.parseXml(yt);
-    assert.deepStrictEqual([v.id, v.title, v.url, v.author], ['abc', 'Big & New', 'https://www.youtube.com/watch?v=abc', 'Chan']);
+    assert.deepStrictEqual(
+      [v.id, v.title, v.url, v.author],
+      ['abc', 'Big & New', 'https://www.youtube.com/watch?v=abc', 'Chan'],
+    );
     const rss = `<rss><channel><item><title><![CDATA[Patch notes]]></title><link>https://blog.example/p1</link><guid>p1</guid></item></channel></rss>`;
     assert.strictEqual(feeds.parseXml(rss)[0].url, 'https://blog.example/p1');
     assert.strictEqual(feeds.parseUptime('1 hour, 2 minutes, 3 seconds'), 3723000);
@@ -323,12 +397,12 @@ const tick = () => new Promise((r) => setTimeout(r, 20));
     console.log('✔ backup restore plans only the missing VIP role and #memes');
   }
 
-  // 12. AI moderation replies
+  // 12. Llama Guard replies
   {
     const guard = require('../src/ai/guard');
     assert.deepStrictEqual(guard.parse('safe'), { safe: true, codes: [] });
     assert.deepStrictEqual(guard.parse('unsafe\nS10,S1'), { safe: false, codes: ['S10', 'S1'] });
-    console.log('✔ AI moderation: safe / unsafe with categories parsed');
+    console.log('✔ Llama Guard: safe / unsafe with categories parsed');
   }
 
   // 13. Data survives a save and reload through SQLite
@@ -341,6 +415,76 @@ const tick = () => new Promise((r) => setTimeout(r, 20));
       assert(n >= 5, `expected guild rows in SQLite, found ${n}`);
       console.log(`✔ storage: ${n} guild rows written to SQLite`);
     } else console.log('• storage: this Node has no built-in SQLite, JSON fallback in use');
+  }
+
+  // 14. Slash commands live in one scope only: guild mode wipes old global ones, global mode wipes guild copies
+  {
+    const sync = require('../src/events/syncCommands');
+    const calls = [];
+    const fakeCmds = (where, existing) => ({
+      fetch: async () => new Map(existing.map((x, i) => [i, x])),
+      set: async (b) => calls.push([where, b.length]),
+    });
+    const mk = (existing) => ({
+      commands,
+      application: { commands: fakeCmds('global', existing) },
+      guilds: {
+        cache: new Collection([
+          ['g1', { name: 'One', commands: fakeCmds('g1', []) }],
+          ['g2', { name: 'Two', commands: fakeCmds('g2', []) }],
+        ]),
+      },
+    });
+    const log = console.log;
+    console.log = () => {};
+    process.env.SLASH_SCOPE = 'guild';
+    await sync[0].run(mk(['old1', 'old2']));
+    const guildMode = JSON.stringify(calls.splice(0));
+    process.env.SLASH_SCOPE = 'global';
+    await sync[0].run(mk([]));
+    const globalMode = JSON.stringify(calls.splice(0));
+    console.log = log;
+    delete process.env.SLASH_SCOPE;
+    assert.strictEqual(guildMode, '[["global",0],["g1",100],["g2",100]]', guildMode);
+    assert.strictEqual(globalMode, '[["global",100],["g1",0],["g2",0]]', globalMode);
+    console.log(
+      '✔ slash scope: guild mode clears stale global commands, global mode clears guild copies (no duplicates)',
+    );
+  }
+
+  // 15. Download size limits follow the server boost level
+  {
+    const { limitMB } = require('../src/commands/download');
+    assert.deepStrictEqual(
+      [0, 1, 2, 3].map((t) => limitMB({ premiumTier: t })),
+      [10, 10, 50, 100],
+    );
+    console.log('✔ download: upload limit 10/10/50/100 MB by boost tier');
+  }
+
+  // 16. Country data comes from the bundled-at-runtime dataset, not the dead restcountries API
+  {
+    const countries = require('../src/lib/countries');
+    const real = global.fetch;
+    global.fetch = async () => ({
+      ok: true,
+      json: async () => [
+        {
+          cca2: 'FR',
+          cca3: 'FRA',
+          name: { common: 'France', official: 'French Republic' },
+          altSpellings: ['FR'],
+          capital: ['Paris'],
+          idd: { root: '+3', suffixes: ['3'] },
+          flag: '🇫🇷',
+        },
+      ],
+    });
+    const fr = await countries.find('france');
+    global.fetch = real;
+    assert.strictEqual(fr.capital[0], 'Paris');
+    assert.strictEqual(countries.callingCode(fr), '+33');
+    console.log('✔ countries: lookup by name, capital and calling code');
   }
 
   await tick();

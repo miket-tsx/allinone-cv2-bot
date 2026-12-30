@@ -10,7 +10,9 @@ const MAX = 100;
 const store = (ctx) => db.guild(ctx.guild.id).customCommands;
 
 function clean(name) {
-  return String(name).toLowerCase().replace(/^[!/.]/, '');
+  return String(name)
+    .toLowerCase()
+    .replace(/^[!/.]/, '');
 }
 
 // Turns a custom command's text into the reply. Also used by messageCreate.
@@ -33,12 +35,20 @@ module.exports = [
     aliases: ['addcc'],
     options: [
       { name: 'name', type: 'string', required: true, description: 'Command name, e.g. rules', rest: false },
-      { name: 'response', type: 'string', required: true, description: 'What it says. {user} {server} {channel} {args} work' },
+      {
+        name: 'response',
+        type: 'string',
+        required: true,
+        description: 'What it says. {user} {server} {channel} {args} work',
+      },
     ],
     run(ctx, a) {
       const name = clean(a.name);
       assert(/^[a-z0-9_-]{1,32}$/.test(name), 'Names can use letters, numbers, - and _ (32 max).');
-      assert(!ctx.client.commands.has(name) && !ctx.client.aliases.has(name), `\`${name}\` is already one of my built-in commands.`);
+      assert(
+        !ctx.client.commands.has(name) && !ctx.client.aliases.has(name),
+        `\`${name}\` is already one of my built-in commands.`,
+      );
       const list = store(ctx);
       assert(!list[name], `\`${name}\` exists already. Use \`ccedit\` to change it.`);
       assert(Object.keys(list).length < MAX, `You've hit the limit of ${MAX} custom commands.`);

@@ -17,9 +17,12 @@ const GROUP_HINTS = {
   webhooks: 'list, create and delete webhooks',
   automod: 'AutoMod word filters and rules',
   knowledge: "remember facts about the server, look things up in the server's own docs and FAQ",
+  minecraft:
+    'Minecraft game server: gamemode, teleport, kick/ban/pardon players, op/deop, whitelist, give items, weather, time, difficulty, gamerules, broadcast, online player list, seed and TPS, LuckPerms groups/permissions (parent add/remove, permission set/unset, promote/demote, create/delete groups, user info)',
 };
 
 const TYPE = { s: 'string', n: 'number', b: 'boolean' };
+const CHUNK = 30;
 
 // "s! Role name" -> required string described as "Role name"
 function toSchema(params) {
@@ -57,18 +60,25 @@ function build(commands) {
       groups.set(a.group, { name: a.group, hint: GROUP_HINTS[a.group], actions: [], commands: [] });
     groups.get(a.group).actions.push(a);
   }
+  // Big categories are split into chunks so one group never eats the whole token budget
+  const byCat = new Map();
   for (const cmd of commands.values()) {
-    if (cmd.ownerOnly) continue;
-    const name = `cmd_${cmd.category}`;
-    if (!groups.has(name))
-      groups.set(name, { name, hint: `bot commands: ${cmd.category}`, actions: [], commands: [] });
-    groups.get(name).commands.push(cmd);
+    if (cmd.ownerOnly || cmd.aiHidden) continue;
+    if (!byCat.has(cmd.category)) byCat.set(cmd.category, []);
+    byCat.get(cmd.category).push(cmd);
+  }
+  for (const [category, list] of byCat) {
+    const parts = Math.ceil(list.length / CHUNK);
+    for (let p = 0; p < parts; p++) {
+      const name = parts > 1 ? `cmd_${category}_${p + 1}` : `cmd_${category}`;
+      groups.set(name, { name, hint: '', actions: [], commands: list.slice(p * CHUNK, (p + 1) * CHUNK) });
+    }
   }
   // Give each command group a better hint from its own command names
   for (const g of groups.values())
     if (g.commands.length)
-      g.hint = `${g.commands.length} ${g.name.slice(4)} commands, e.g. ${g.commands
-        .slice(0, 8)
+      g.hint = `${g.commands.length} ${g.commands[0].category} commands, e.g. ${g.commands
+        .slice(0, 10)
         .map((c) => c.name)
         .join(', ')}`;
 
@@ -107,7 +117,7 @@ function commandCatalogue(group) {
   return group.commands
     .map(
       (c) =>
-        `- ${usage(c, '')}: ${c.description}${c.perms?.length ? ` (needs ${new PermissionsBitField(c.perms).toArray().join(', ')})` : ''}`,
+        `- ${usage(c, '')}: ${c.description.slice(0, 70)}${c.perms?.length ? ` (needs ${new PermissionsBitField(c.perms).toArray().join(', ')})` : ''}`,
     )
     .join('\n');
 }

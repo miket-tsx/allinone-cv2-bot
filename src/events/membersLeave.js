@@ -15,10 +15,14 @@ module.exports = {
         allowedMentions: { parse: [] },
       }).catch(() => {});
     }
-    sendLog(member.guild, {
-      title: 'Someone slipped out the back 👋',
-      color: C.warn,
-      description: `${member.user.tag} (${member.id})`,
-    }, 'members');
+    sendLog(
+      member.guild,
+      {
+        title: 'Someone slipped out the back 👋',
+        color: C.warn,
+        description: `${member.user.tag} (${member.id})`,
+      },
+      'members',
+    );
   },
 };

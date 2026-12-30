@@ -27,7 +27,12 @@ async function check(message) {
   const expected = cfg.current + 1;
   if (message.author.id === cfg.lastUser) {
     await message.react('⚠️').catch(() => {});
-    await message.reply({ content: "Let someone else have a go, you can't count twice in a row. The count is still going.", allowedMentions: { repliedUser: false } }).catch(() => {});
+    await message
+      .reply({
+        content: "Let someone else have a go, you can't count twice in a row. The count is still going.",
+        allowedMentions: { repliedUser: false },
+      })
+      .catch(() => {});
     await message.delete().catch(() => {});
     return true;
   }
@@ -38,7 +43,10 @@ async function check(message) {
     db.save();
     await message.react('❌').catch(() => {});
     await message
-      .reply({ content: `💥 ${message.author} ruined it at **${reached}**! The next number was **${expected}**. Back to **1**.`, allowedMentions: { repliedUser: false } })
+      .reply({
+        content: `💥 ${message.author} ruined it at **${reached}**! The next number was **${expected}**. Back to **1**.`,
+        allowedMentions: { repliedUser: false },
+      })
       .catch(() => {});
     return true;
   }
@@ -47,7 +55,9 @@ async function check(message) {
   const record = expected > cfg.best;
   if (record) cfg.best = expected;
   db.save();
-  await message.react(record && expected % 50 === 0 ? '🏆' : expected % 100 === 0 ? '💯' : '✅').catch(() => {});
+  await message
+    .react(record && expected % 50 === 0 ? '🏆' : expected % 100 === 0 ? '💯' : '✅')
+    .catch(() => {});
   return true;
 }
 

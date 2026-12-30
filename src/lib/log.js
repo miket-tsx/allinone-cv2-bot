@@ -30,7 +30,10 @@ async function sendLog(guild, opts, type = 'moderation') {
   // Failures are swallowed on purpose: a broken log channel shouldn't break the command.
   const { channelId, files, ...rest } = opts;
   const sent = await ch
-    .send({ ...card({ ...rest, footer: rest.footer || new Date().toUTCString() }), allowedMentions: { parse: [] } })
+    .send({
+      ...card({ ...rest, footer: rest.footer || new Date().toUTCString() }),
+      allowedMentions: { parse: [] },
+    })
     .catch(() => null);
   // Components V2 messages don't show loose attachments, so files go in a plain follow-up
   if (sent && files?.length) await ch.send({ files }).catch(() => {});

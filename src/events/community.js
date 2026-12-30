@@ -100,7 +100,9 @@ module.exports = [
       if (!cfg.hub || after.channelId !== cfg.hub || !isOn(guild.id, 'tempvc')) return;
       const member = after.member;
       // Already own a room? Send them back to it instead of making a second one
-      const mine = Object.entries(cfg.active).find(([id, owner]) => owner === member.id && guild.channels.cache.has(id));
+      const mine = Object.entries(cfg.active).find(
+        ([id, owner]) => owner === member.id && guild.channels.cache.has(id),
+      );
       if (mine) return member.voice.setChannel(mine[0]).catch(() => {});
       const room = await guild.channels
         .create({

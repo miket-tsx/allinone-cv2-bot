@@ -15,7 +15,12 @@ const SQLITE_FILE = process.env.DB_PATH || path.join(DIR, 'bot.sqlite');
 const JSON_FILE = process.env.DB_FILE || path.join(DIR, 'db.json');
 
 const LISTS = ['reminders', 'giveaways', 'schedules', 'feeds', 'backups'];
-const blank = () => ({ guilds: {}, members: {}, users: {}, ...Object.fromEntries(LISTS.map((k) => [k, []])) });
+const blank = () => ({
+  guilds: {},
+  members: {},
+  users: {},
+  ...Object.fromEntries(LISTS.map((k) => [k, []])),
+});
 
 let data = blank();
 let sql = null;
@@ -26,7 +31,8 @@ function openSqlite() {
   try {
     // Hide the "SQLite is experimental" warning some Node versions print once
     const emit = process.emitWarning;
-    process.emitWarning = (w, ...rest) => (String(w).includes('SQLite') ? undefined : emit.call(process, w, ...rest));
+    process.emitWarning = (w, ...rest) =>
+      String(w).includes('SQLite') ? undefined : emit.call(process, w, ...rest);
     ({ DatabaseSync } = require('node:sqlite'));
     process.emitWarning = emit;
   } catch {
@@ -46,7 +52,9 @@ function openSqlite() {
   `);
   return {
     conn,
-    upsert: conn.prepare('INSERT INTO docs (kind, id, data) VALUES (?, ?, ?) ON CONFLICT (kind, id) DO UPDATE SET data = excluded.data'),
+    upsert: conn.prepare(
+      'INSERT INTO docs (kind, id, data) VALUES (?, ?, ?) ON CONFLICT (kind, id) DO UPDATE SET data = excluded.data',
+    ),
     remove: conn.prepare('DELETE FROM docs WHERE kind = ? AND id = ?'),
     all: conn.prepare('SELECT kind, id, data FROM docs'),
   };
@@ -122,17 +130,21 @@ function init() {
   sql = process.env.DB_DRIVER === 'json' ? null : openSqlite();
   if (!sql) {
     data = { ...blank(), ...(readJsonFile() || {}) };
-    if (process.env.DB_DRIVER !== 'json') console.warn('[db] node:sqlite not available (needs Node 22.5+), using the JSON file instead');
+    if (process.env.DB_DRIVER !== 'json')
+      console.warn('[db] node:sqlite not available (needs Node 22.5+), using the JSON file instead');
     return;
   }
   loadFromSqlite();
-  const empty = !Object.keys(data.guilds).length && !Object.keys(data.users).length && !Object.keys(data.members).length;
+  const empty =
+    !Object.keys(data.guilds).length && !Object.keys(data.users).length && !Object.keys(data.members).length;
   const legacy = empty ? readJsonFile() : null;
   if (legacy) {
     data = { ...blank(), ...legacy };
     writeAll();
     fs.renameSync(JSON_FILE, JSON_FILE + '.bak');
-    console.log(`[db] moved ${Object.keys(data.guilds).length} servers and ${Object.keys(data.users).length} users from db.json into SQLite`);
+    console.log(
+      `[db] moved ${Object.keys(data.guilds).length} servers and ${Object.keys(data.users).length} users from db.json into SQLite`,
+    );
   }
 }
 
@@ -202,7 +214,15 @@ const guildDefaults = () => ({
   antiraid: { enabled: false, joins: 8, seconds: 10, action: 'timeout', minAccountDays: 0, raidUntil: 0 },
   antinuke: {
     enabled: false,
-    limits: { channelDelete: 3, channelCreate: 6, roleDelete: 3, roleCreate: 6, ban: 4, kick: 5, webhookCreate: 3 },
+    limits: {
+      channelDelete: 3,
+      channelCreate: 6,
+      roleDelete: 3,
+      roleCreate: 6,
+      ban: 4,
+      kick: 5,
+      webhookCreate: 3,
+    },
     seconds: 30,
     punishment: 'strip',
     whitelist: [],
@@ -214,7 +234,13 @@ const guildDefaults = () => ({
   suggestions: { channel: null, counter: 0, items: {} },
   tempvc: { hub: null, category: null, name: "{user}'s room", active: {} },
   counting: { channel: null, current: 0, lastUser: null, best: 0, math: true },
-  birthdays: { channel: null, role: null, message: 'Happy birthday {user}! 🎂', lastRun: null, roleHolders: [] },
+  birthdays: {
+    channel: null,
+    role: null,
+    message: 'Happy birthday {user}! 🎂',
+    lastRun: null,
+    roleHolders: [],
+  },
   ai: { memories: [], knowledge: [], moderation: { enabled: false, action: 'flag', channels: [] } },
 });
 

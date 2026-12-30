@@ -8,13 +8,22 @@ function loadCommands() {
   const dir = path.join(__dirname, '..', 'commands');
   const commands = new Map();
   const aliases = new Map();
-  for (const f of fs
+  const files = fs
     .readdirSync(dir)
     .filter((x) => x.endsWith('.js'))
-    .sort()) {
-    const list = require(path.join(dir, f));
+    .sort();
+  // Hand-written commands load first. Table-generated ones (generated: true) come after and
+  // quietly skip any name that's already taken, so a new table line can't break startup.
+  const all = files.flatMap((f) => require(path.join(dir, f)).map((cmd) => [f, cmd]));
+  const ordered = [...all.filter(([, c]) => !c.generated), ...all.filter(([, c]) => c.generated)];
+  for (const [f, cmd] of ordered) {
     const category = path.basename(f, '.js');
-    for (const cmd of list) {
+    {
+      if (cmd.generated && (commands.has(cmd.name) || aliases.has(cmd.name))) continue;
+      if (cmd.generated)
+        cmd.aliases = (cmd.aliases || []).filter(
+          (a) => !commands.has(a) && !aliases.has(a) && a !== cmd.name,
+        );
       cmd.category ??= category;
       cmd.options ??= [];
       cmd.aliases ??= [];
@@ -82,6 +91,9 @@ function addOptions(b, cmd) {
       case 'role':
         b.addRoleOption(set);
         break;
+      case 'attachment':
+        b.addAttachmentOption(set);
+        break;
       default:
         b.addStringOption(set);
     }
@@ -113,9 +125,11 @@ function slashCommands(commands) {
   const missing = SLASH.flatMap(entryNames).filter((n) => !commands.has(n));
   if (missing.length) throw new Error(`Slash list mentions commands that don't exist: ${missing.join(', ')}`);
   const top = SLASH.map((e) => (typeof e === 'string' ? e : e.name));
-  if (new Set(top).size !== top.length) throw new Error('Slash list has duplicate entries, each command only gets one slot');
+  if (new Set(top).size !== top.length)
+    throw new Error('Slash list has duplicate entries, each command only gets one slot');
   for (const e of SLASH)
-    if (typeof e !== 'string' && Object.keys(e.sub).length > 25) throw new Error(`/${e.name} has more than 25 subcommands`);
+    if (typeof e !== 'string' && Object.keys(e.sub).length > 25)
+      throw new Error(`/${e.name} has more than 25 subcommands`);
   return SLASH.map((e) => (typeof e === 'string' ? buildSlash(commands.get(e)) : buildGroup(e, commands)));
 }
 
@@ -123,7 +137,9 @@ function slashCommands(commands) {
 const slashLabels = new Map();
 for (const e of SLASH) {
   if (typeof e === 'string') slashLabels.set(e, `/${e}`);
-  else for (const [sub, cmd] of Object.entries(e.sub)) if (!slashLabels.has(cmd)) slashLabels.set(cmd, `/${e.name} ${sub}`);
+  else
+    for (const [sub, cmd] of Object.entries(e.sub))
+      if (!slashLabels.has(cmd)) slashLabels.set(cmd, `/${e.name} ${sub}`);
 }
 const slashLabel = (name) => slashLabels.get(name) || null;
 

@@ -1,24 +1,26 @@
 {
   "name": "allinone-cv2-bot",
-  "version": "1.2.0",
-  "description": "All-in-one Discord bot on Components V2 (discord.js v14) with an AI staff member powered by Groq. 693 commands, 100 slash commands, 797 AI capabilities: automod, anti-raid, tickets, logging and more.",
+  "version": "1.3.0",
+  "description": "All-in-one Discord bot on Components V2 (discord.js v14) with an AI staff member powered by Groq. 1,594 commands, 100 slash commands, video downloads, music, automod, tickets and more.",
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
     "deploy": "node scripts/deploy.js",
-    "test": "node scripts/selftest.js && node scripts/aitest.js && node scripts/featuretest.js",
-    "docs": "node scripts/docs.js"
+    "test": "node scripts/selftest.js && node scripts/aitest.js && node scripts/featuretest.js"
   },
   "engines": {
-    "node": ">=22.12"
+    "node": ">=22.5"
   },
   "license": "MIT",
   "dependencies": {
-    "@discordjs/voice": "^0.19.2",
-    "@snazzah/davey": "^0.1.9",
     "discord.js": "^14.28.1",
-    "dotenv": "^16.4.5",
+    "dotenv": "^16.4.5"
+  },
+  "optionalDependencies": {
+    "@discordjs/voice": "^0.19.2",
+    "@snazzah/davey": "^0.2.0",
+    "ffmpeg-static": "^5.3.0",
     "libsodium-wrappers": "^0.8.4",
-    "opusscript": "^0.1.1"
+    "opusscript": "^0.0.8"
   }
 }

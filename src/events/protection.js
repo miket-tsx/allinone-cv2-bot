@@ -9,6 +9,7 @@ module.exports = [
   },
   {
     event: Events.GuildAuditLogEntryCreate,
-    run: (client, entry, guild) => security.onAudit(entry, guild).catch((e) => console.error('[antinuke]', e)),
+    run: (client, entry, guild) =>
+      security.onAudit(entry, guild).catch((e) => console.error('[antinuke]', e)),
   },
 ];

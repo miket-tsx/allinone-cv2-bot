@@ -17,15 +17,19 @@ module.exports = {
       at: Date.now(),
       image: message.attachments.find((a) => a.contentType?.startsWith('image/'))?.proxyURL || null,
     });
-    sendLog(message.guild, {
-      channelId: message.channel.id,
-      title: 'Message deleted 🗑️',
-      color: C.error,
-      description: trunc(message.content || '*(no text, maybe just an attachment)*', 1500),
-      fields: [
-        ['Sent by', `<@${message.author.id}> (${message.author.tag})`],
-        ['Where', `<#${message.channel.id}>`],
-      ],
-    }, 'messages');
+    sendLog(
+      message.guild,
+      {
+        channelId: message.channel.id,
+        title: 'Message deleted 🗑️',
+        color: C.error,
+        description: trunc(message.content || '*(no text, maybe just an attachment)*', 1500),
+        fields: [
+          ['Sent by', `<@${message.author.id}> (${message.author.tag})`],
+          ['Where', `<#${message.channel.id}>`],
+        ],
+      },
+      'messages',
+    );
   },
 };

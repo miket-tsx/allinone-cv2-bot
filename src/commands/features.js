@@ -34,17 +34,31 @@ module.exports = [
     ...admin,
     aliases: ['module'],
     options: [
-      { name: 'name', type: 'string', required: true, lower: true, description: 'Feature or category name (see features)' },
+      {
+        name: 'name',
+        type: 'string',
+        required: true,
+        lower: true,
+        description: 'Feature or category name (see features)',
+      },
       { name: 'enabled', type: 'boolean', required: true, description: 'on or off' },
     ],
     run(ctx, a) {
       if (features.MODULES[a.name]) {
         features.set(ctx.guild.id, a.name, a.enabled);
-        return ok(`**${a.name}** is ${a.enabled ? 'on' : 'off'}.${a.enabled && ['automod', 'antiraid', 'antinuke', 'verification', 'aimod'].includes(a.name) ? ' Check its settings so it does what you expect.' : ''}`);
+        return ok(
+          `**${a.name}** is ${a.enabled ? 'on' : 'off'}.${a.enabled && ['automod', 'antiraid', 'antinuke', 'verification', 'aimod'].includes(a.name) ? ' Check its settings so it does what you expect.' : ''}`,
+        );
       }
       const cats = new Set([...ctx.client.commands.values()].map((c) => c.category));
-      assert(cats.has(a.name), `There's no feature or category called \`${a.name}\`. Run \`features\` to see the list.`);
-      assert(!features.LOCKED_CATEGORIES.has(a.name), `The ${a.name} commands can't be switched off, or you could lock yourself out.`);
+      assert(
+        cats.has(a.name),
+        `There's no feature or category called \`${a.name}\`. Run \`features\` to see the list.`,
+      );
+      assert(
+        !features.LOCKED_CATEGORIES.has(a.name),
+        `The ${a.name} commands can't be switched off, or you could lock yourself out.`,
+      );
       features.set(ctx.guild.id, `cat:${a.name}`, a.enabled);
       return ok(`All **${a.name}** commands are ${a.enabled ? 'back on' : 'off'} in this server.`);
     },

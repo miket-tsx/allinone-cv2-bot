@@ -17,7 +17,9 @@ async function cacheInvites(guild) {
 }
 
 function diff(pairs) {
-  return pairs.filter(([, a, b]) => a !== b).map(([k, a, b]) => [k, `${trunc(a ?? 'none', 200)} → ${trunc(b ?? 'none', 200)}`]);
+  return pairs
+    .filter(([, a, b]) => a !== b)
+    .map(([k, a, b]) => [k, `${trunc(a ?? 'none', 200)} → ${trunc(b ?? 'none', 200)}`]);
 }
 
 module.exports = [
@@ -100,7 +102,11 @@ module.exports = [
           description: `<@${after.id}> until ${ts(after.communicationDisabledUntil)} (${fmtDur(after.communicationDisabledUntilTimestamp - Date.now())})`,
         });
       else if (was && !is)
-        log(after.guild, 'moderation', { title: 'Timeout removed', color: C.success, description: `<@${after.id}>` });
+        log(after.guild, 'moderation', {
+          title: 'Timeout removed',
+          color: C.success,
+          description: `<@${after.id}>`,
+        });
     },
   },
   {
@@ -118,7 +124,11 @@ module.exports = [
   {
     event: Events.GuildBanRemove,
     run: (client, ban) =>
-      log(ban.guild, 'moderation', { title: 'Member unbanned', color: C.success, description: `${ban.user.username} (${ban.user.id})` }),
+      log(ban.guild, 'moderation', {
+        title: 'Member unbanned',
+        color: C.success,
+        description: `${ban.user.username} (${ban.user.id})`,
+      }),
   },
   {
     // Kicks only show up in the audit log, there's no dedicated event for them
@@ -136,12 +146,22 @@ module.exports = [
   {
     event: Events.ChannelCreate,
     run: (client, ch) =>
-      ch.guild && log(ch.guild, 'server', { title: 'Channel created', color: C.success, description: `<#${ch.id}> (${kindOf(ch)})` }),
+      ch.guild &&
+      log(ch.guild, 'server', {
+        title: 'Channel created',
+        color: C.success,
+        description: `<#${ch.id}> (${kindOf(ch)})`,
+      }),
   },
   {
     event: Events.ChannelDelete,
     run: (client, ch) =>
-      ch.guild && log(ch.guild, 'server', { title: 'Channel deleted', color: C.error, description: `#${ch.name} (${kindOf(ch)})` }),
+      ch.guild &&
+      log(ch.guild, 'server', {
+        title: 'Channel deleted',
+        color: C.error,
+        description: `#${ch.name} (${kindOf(ch)})`,
+      }),
   },
   {
     event: Events.ChannelUpdate,
@@ -154,19 +174,33 @@ module.exports = [
         ['NSFW', a.nsfw, b.nsfw],
         ['Category', a.parent?.name, b.parent?.name],
       ]);
-      const overwrites = (c) => JSON.stringify(c.permissionOverwrites.cache.map((o) => [o.id, o.allow.bitfield.toString(), o.deny.bitfield.toString()]).sort());
+      const overwrites = (c) =>
+        JSON.stringify(
+          c.permissionOverwrites.cache
+            .map((o) => [o.id, o.allow.bitfield.toString(), o.deny.bitfield.toString()])
+            .sort(),
+        );
       const permsChanged = overwrites(a) !== overwrites(b);
       if (permsChanged) fields.push(['Permissions', 'Overrides were changed']);
-      if (fields.length) log(b.guild, 'server', { title: 'Channel updated', color: C.info, description: `<#${b.id}>`, fields, channelId: b.id });
+      if (fields.length)
+        log(b.guild, 'server', {
+          title: 'Channel updated',
+          color: C.info,
+          description: `<#${b.id}>`,
+          fields,
+          channelId: b.id,
+        });
     },
   },
   {
     event: Events.GuildRoleCreate,
-    run: (client, r) => log(r.guild, 'server', { title: 'Role created', color: C.success, description: `${r.name} (${r.id})` }),
+    run: (client, r) =>
+      log(r.guild, 'server', { title: 'Role created', color: C.success, description: `${r.name} (${r.id})` }),
   },
   {
     event: Events.GuildRoleDelete,
-    run: (client, r) => log(r.guild, 'server', { title: 'Role deleted', color: C.error, description: `${r.name} (${r.id})` }),
+    run: (client, r) =>
+      log(r.guild, 'server', { title: 'Role deleted', color: C.error, description: `${r.name} (${r.id})` }),
   },
   {
     event: Events.GuildRoleUpdate,
@@ -181,25 +215,40 @@ module.exports = [
       const lost = a.permissions.toArray().filter((p) => !b.permissions.has(p));
       if (gained.length) fields.push(['Permissions added', gained.join(', ')]);
       if (lost.length) fields.push(['Permissions removed', lost.join(', ')]);
-      if (fields.length) log(b.guild, 'server', { title: 'Role updated', color: C.info, description: `<@&${b.id}>`, fields });
+      if (fields.length)
+        log(b.guild, 'server', { title: 'Role updated', color: C.info, description: `<@&${b.id}>`, fields });
     },
   },
   {
     event: Events.GuildEmojiCreate,
-    run: (client, e) => log(e.guild, 'server', { title: 'Emoji added', color: C.success, description: `${e} :${e.name}:` }),
+    run: (client, e) =>
+      log(e.guild, 'server', { title: 'Emoji added', color: C.success, description: `${e} :${e.name}:` }),
   },
   {
     event: Events.GuildEmojiDelete,
-    run: (client, e) => log(e.guild, 'server', { title: 'Emoji removed', color: C.warn, description: `:${e.name}:` }),
+    run: (client, e) =>
+      log(e.guild, 'server', { title: 'Emoji removed', color: C.warn, description: `:${e.name}:` }),
   },
   {
     event: Events.ThreadCreate,
     run: (client, t, isNew) =>
-      isNew && log(t.guild, 'server', { title: 'Thread started', color: C.info, description: `<#${t.id}> in <#${t.parentId}>`, channelId: t.parentId }),
+      isNew &&
+      log(t.guild, 'server', {
+        title: 'Thread started',
+        color: C.info,
+        description: `<#${t.id}> in <#${t.parentId}>`,
+        channelId: t.parentId,
+      }),
   },
   {
     event: Events.ThreadDelete,
-    run: (client, t) => log(t.guild, 'server', { title: 'Thread deleted', color: C.warn, description: `#${t.name} in <#${t.parentId}>`, channelId: t.parentId }),
+    run: (client, t) =>
+      log(t.guild, 'server', {
+        title: 'Thread deleted',
+        color: C.warn,
+        description: `#${t.name} in <#${t.parentId}>`,
+        channelId: t.parentId,
+      }),
   },
   {
     event: Events.GuildUpdate,
@@ -223,7 +272,10 @@ module.exports = [
       if (!channel.guild) return;
       const lines = [...messages.values()]
         .reverse()
-        .map((m) => `[${m.createdAt?.toISOString() ?? '?'}] ${m.author?.username ?? 'unknown'}: ${m.content || '(no text)'}`);
+        .map(
+          (m) =>
+            `[${m.createdAt?.toISOString() ?? '?'}] ${m.author?.username ?? 'unknown'}: ${m.content || '(no text)'}`,
+        );
       log(channel.guild, 'messages', {
         title: 'Messages bulk deleted',
         color: C.error,
@@ -242,7 +294,11 @@ module.exports = [
         ? { title: 'Joined voice', color: C.success, description: `<@${m.id}> joined <#${b.channelId}>` }
         : !b.channelId
           ? { title: 'Left voice', color: C.warn, description: `<@${m.id}> left <#${a.channelId}>` }
-          : { title: 'Moved voice', color: C.info, description: `<@${m.id}>: <#${a.channelId}> → <#${b.channelId}>` };
+          : {
+              title: 'Moved voice',
+              color: C.info,
+              description: `<@${m.id}>: <#${a.channelId}> → <#${b.channelId}>`,
+            };
       log(b.guild, 'voice', opts);
     },
   },

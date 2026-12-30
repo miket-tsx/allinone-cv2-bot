@@ -43,7 +43,12 @@ module.exports = [
           .map(([k, f]) => `${f.on ? '🟢' : '⚫'} **${k}**: ${describe(k, f)}`)
           .join('\n'),
         fields: [
-          ['Punishments', cfg.punishments.map((p) => `${p.strikes} strikes → ${p.action}${p.duration ? ` ${p.duration}` : ''}`).join(', ') || 'None, only deletes'],
+          [
+            'Punishments',
+            cfg.punishments
+              .map((p) => `${p.strikes} strikes → ${p.action}${p.duration ? ` ${p.duration}` : ''}`)
+              .join(', ') || 'None, only deletes',
+          ],
           ['Strikes expire after', `${cfg.decayHours}h`],
           ['Ignored roles', cfg.exemptRoles.map((r) => `<@&${r}>`).join(' ') || 'None'],
           ['Ignored channels', cfg.exemptChannels.map((c) => `<#${c}>`).join(' ') || 'None'],
@@ -60,7 +65,7 @@ module.exports = [
     run(ctx, a) {
       cfgOf(ctx).enabled = a.enabled;
       db.save();
-      return ok(a.enabled ? 'Automod is on. I\'ll keep an eye on things.' : 'Automod is off.');
+      return ok(a.enabled ? "Automod is on. I'll keep an eye on things." : 'Automod is off.');
     },
   },
   {
@@ -68,10 +73,29 @@ module.exports = [
     description: 'Switch one automod filter on or off, and optionally tune its limit',
     ...admin,
     options: [
-      { name: 'filter', type: 'string', required: true, lower: true, choices: Object.keys(FILTERS), description: 'Which filter' },
+      {
+        name: 'filter',
+        type: 'string',
+        required: true,
+        lower: true,
+        choices: Object.keys(FILTERS),
+        description: 'Which filter',
+      },
       { name: 'enabled', type: 'boolean', required: true, description: 'on or off' },
-      { name: 'value', type: 'integer', min: 1, max: 100, description: 'New limit (see automod for what it means)' },
-      { name: 'seconds', type: 'integer', min: 2, max: 120, description: 'Time window, for spam and duplicates' },
+      {
+        name: 'value',
+        type: 'integer',
+        min: 1,
+        max: 100,
+        description: 'New limit (see automod for what it means)',
+      },
+      {
+        name: 'seconds',
+        type: 'integer',
+        min: 2,
+        max: 120,
+        description: 'Time window, for spam and duplicates',
+      },
     ],
     run(ctx, a) {
       const f = cfgOf(ctx).filters[a.filter];
@@ -87,16 +111,23 @@ module.exports = [
     description: 'Add words to the blocklist (comma separated)',
     ...admin,
     aliases: ['blockword'],
-    options: [{ name: 'words', type: 'string', required: true, description: 'One or more words, comma separated' }],
+    options: [
+      { name: 'words', type: 'string', required: true, description: 'One or more words, comma separated' },
+    ],
     async run(ctx, a) {
       const list = cfgOf(ctx).filters.badwords.words;
-      const fresh = a.words.split(',').map((w) => w.trim().toLowerCase()).filter((w) => w && !list.includes(w));
+      const fresh = a.words
+        .split(',')
+        .map((w) => w.trim().toLowerCase())
+        .filter((w) => w && !list.includes(w));
       assert(fresh.length, 'Those are all on the list already.');
       list.push(...fresh);
       db.save();
       // Don't echo slurs back into chat
       ctx.message?.delete().catch(() => {});
-      return ok(`Added ${fresh.length} word${fresh.length === 1 ? '' : 's'} to the blocklist (${list.length} total).`);
+      return ok(
+        `Added ${fresh.length} word${fresh.length === 1 ? '' : 's'} to the blocklist (${list.length} total).`,
+      );
     },
   },
   {
@@ -120,20 +151,30 @@ module.exports = [
     ...admin,
     async run(ctx) {
       const words = cfgOf(ctx).filters.badwords.words;
-      const body = card({ title: 'Blocked words', description: words.length ? `||${words.join(', ')}||` : 'The list is empty.' });
+      const body = card({
+        title: 'Blocked words',
+        description: words.length ? `||${words.join(', ')}||` : 'The list is empty.',
+      });
       if (ctx.isSlash) return { ...body, ephemeral: true };
       const sent = await ctx.user.send(body).catch(() => null);
-      return sent ? ok('Sent you the list in DMs.') : card({ description: `${words.length} words on the list. Open your DMs if you want to see them.` });
+      return sent
+        ? ok('Sent you the list in DMs.')
+        : card({ description: `${words.length} words on the list. Open your DMs if you want to see them.` });
     },
   },
   {
     name: 'automodallow',
     description: 'Allow links to a website when the links filter is on',
     ...admin,
-    options: [{ name: 'domain', type: 'string', required: true, lower: true, description: 'e.g. youtube.com' }],
+    options: [
+      { name: 'domain', type: 'string', required: true, lower: true, description: 'e.g. youtube.com' },
+    ],
     run(ctx, a) {
       const allow = cfgOf(ctx).filters.links.allow;
-      const d = a.domain.replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0];
+      const d = a.domain
+        .replace(/^https?:\/\//, '')
+        .replace(/^www\./, '')
+        .split('/')[0];
       if (allow.includes(d)) {
         allow.splice(allow.indexOf(d), 1);
         db.save();
@@ -155,10 +196,15 @@ module.exports = [
     run(ctx, a) {
       const cfg = cfgOf(ctx);
       assert(a.role || a.channel, 'Give me a role or a channel.');
-      const toggle = (list, id) => (list.includes(id) ? (list.splice(list.indexOf(id), 1), false) : (list.push(id), true));
+      const toggle = (list, id) =>
+        list.includes(id) ? (list.splice(list.indexOf(id), 1), false) : (list.push(id), true);
       const lines = [];
-      if (a.role) lines.push(`${a.role} is ${toggle(cfg.exemptRoles, a.role.id) ? 'now ignored' : 'filtered again'}.`);
-      if (a.channel) lines.push(`${a.channel} is ${toggle(cfg.exemptChannels, a.channel.id) ? 'now ignored' : 'filtered again'}.`);
+      if (a.role)
+        lines.push(`${a.role} is ${toggle(cfg.exemptRoles, a.role.id) ? 'now ignored' : 'filtered again'}.`);
+      if (a.channel)
+        lines.push(
+          `${a.channel} is ${toggle(cfg.exemptChannels, a.channel.id) ? 'now ignored' : 'filtered again'}.`,
+        );
       db.save();
       return ok(lines.join('\n'));
     },
@@ -169,19 +215,35 @@ module.exports = [
     ...admin,
     options: [
       { name: 'strikes', type: 'integer', required: true, min: 1, max: 50, description: 'Strike count' },
-      { name: 'action', type: 'string', required: true, lower: true, choices: ['timeout', 'kick', 'ban', 'none'], description: 'What to do' },
+      {
+        name: 'action',
+        type: 'string',
+        required: true,
+        lower: true,
+        choices: ['timeout', 'kick', 'ban', 'none'],
+        description: 'What to do',
+      },
       { name: 'duration', type: 'string', description: 'For timeouts, e.g. 10m, 2h, 1d' },
     ],
     run(ctx, a) {
       const cfg = cfgOf(ctx);
       cfg.punishments = cfg.punishments.filter((p) => p.strikes !== a.strikes);
       if (a.action !== 'none') {
-        if (a.action === 'timeout') assert(parseDur(a.duration || '10m'), "That duration doesn't look right. Try 10m, 2h or 1d.");
-        cfg.punishments.push({ strikes: a.strikes, action: a.action, ...(a.action === 'timeout' ? { duration: a.duration || '10m' } : {}) });
+        if (a.action === 'timeout')
+          assert(parseDur(a.duration || '10m'), "That duration doesn't look right. Try 10m, 2h or 1d.");
+        cfg.punishments.push({
+          strikes: a.strikes,
+          action: a.action,
+          ...(a.action === 'timeout' ? { duration: a.duration || '10m' } : {}),
+        });
         cfg.punishments.sort((x, y) => x.strikes - y.strikes);
       }
       db.save();
-      return ok(a.action === 'none' ? `Nothing happens at ${a.strikes} strikes anymore.` : `At ${a.strikes} strikes: ${a.action}${a.action === 'timeout' ? ` for ${a.duration || '10m'}` : ''}.`);
+      return ok(
+        a.action === 'none'
+          ? `Nothing happens at ${a.strikes} strikes anymore.`
+          : `At ${a.strikes} strikes: ${a.action}${a.action === 'timeout' ? ` for ${a.duration || '10m'}` : ''}.`,
+      );
     },
   },
   {
@@ -232,7 +294,9 @@ module.exports = [
     defer: true,
     async run(ctx) {
       const done = await syncNative(ctx.guild);
-      return ok(`Discord's own AutoMod now covers: ${done.join(', ')}. These keep working even when I'm offline.`);
+      return ok(
+        `Discord's own AutoMod now covers: ${done.join(', ')}. These keep working even when I'm offline.`,
+      );
     },
   },
   {
@@ -250,7 +314,9 @@ module.exports = [
       const native = await syncNative(ctx.guild).catch(() => null);
       return ok(
         `Automod is on with the defaults: spam, duplicates, mass mentions, invites, caps and emoji walls.\n` +
-          (native ? `I also turned on Discord's built-in filters (${native.join(', ')}).` : "I couldn't set up Discord's built-in AutoMod; I need Manage Server for that.") +
+          (native
+            ? `I also turned on Discord's built-in filters (${native.join(', ')}).`
+            : "I couldn't set up Discord's built-in AutoMod; I need Manage Server for that.") +
           `\nAdd blocked words with \`badword\`, and check everything with \`automod\`.`,
       );
     },

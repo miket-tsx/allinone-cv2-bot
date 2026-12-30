@@ -1,146 +1,99 @@
-// Music. This is the optional, less reliable part of the bot: YouTube breaks third-party
-// players every few months, and voice needs extra native bits. The voice packages
-// (@discordjs/voice, @snazzah/davey, opusscript, libsodium-wrappers) are in package.json,
-// and lib/ytdlp.js fetches yt-dlp itself on first use. Only ffmpeg has to be on the host.
-const { spawn } = require('child_process');
+// Music through a local Lavalink node (src/lib/lavalink.js) — it owns searching, decoding
+// and the voice connection; this file is just the commands on top. The node, its jar and
+// the lavalink-client package all fetch themselves on first play (panel has no shell),
+// so there is nothing to install by hand anymore.
 const { card, ok, C, trunc } = require('../lib/ui');
 const { assert, UserError, fmtDur } = require('../lib/util');
 const { isOn } = require('../lib/features');
-const ytdlp = require('../lib/ytdlp');
+const lava = require('../lib/lavalink');
 
-const queues = new Map(); // guildId -> { player, connection, tracks, now, loop, channelId }
-let voice = null;
-
-function lib() {
-  if (voice) return voice;
-  try {
-    voice = require('@discordjs/voice');
-  } catch (e) {
-    console.error('[music] @discordjs/voice failed to load:', e.message);
-    throw new UserError(
-      `Music can't start here: the voice packages won't load (${trunc(e.message, 120)}). If the bot runs from Android shared storage, move the project to a normal Linux folder and run npm install there.`,
-    );
-  }
-  return voice;
+function trackLine(t, i) {
+  const info = t?.info || {};
+  const dur = info.isStream ? 'live' : fmtDur(info.duration || 0);
+  return `${i != null ? `${i}. ` : ''}**[${trunc(info.title || 'Unknown title', 100)}](${info.uri || ''})** (${dur})`;
 }
 
-// yt-dlp does the heavy lifting: search, metadata and the audio stream
-async function lookup(query) {
-  const target = /^https?:\/\//.test(query) ? query : `ytsearch1:${query}`;
-  const yt = await ytdlp.bin();
-  return new Promise((resolve, reject) => {
-    ytdlp.execFile(
-      yt.command,
-      [...yt.prefix, '--no-playlist', '--skip-download', '--print', '%(title)s\t%(webpage_url)s\t%(duration)s', target],
-      { timeout: 60_000 },
-      (err, out) => {
-        if (err) return reject(new UserError("I couldn't find that song. (yt-dlp failed, check the bot's console.)"));
-        const [title, url, duration] = out.trim().split('\n')[0].split('\t');
-        if (!url) return reject(new UserError("I couldn't find that song."));
-        resolve({ title, url, duration: Number(duration) * 1000 || 0 });
-      },
-    );
+function playerFor(ctx, needSameChannel = true) {
+  const player = lava.getPlayer(ctx.guild.id);
+  assert(player, "Nothing's playing right now.");
+  if (needSameChannel)
+    assert(ctx.member.voice?.channelId === player.voiceChannelId, 'Join my voice channel first.');
+  return player;
+}
+
+async function search(player, query, user) {
+  const isUrl = /^https?:\/\//.test(query);
+  const res = await player.search({ query: isUrl ? query : `ytsearch:${query}` }, user).catch((e) => {
+    console.warn('[music] search failed:', e.message);
+    return null;
   });
-}
-
-async function stream(url) {
-  const yt = await ytdlp.bin();
-  const proc = spawn(yt.command, [...yt.prefix, '-f', 'bestaudio/best', '--no-playlist', '-q', '-o', '-', url], {
-    stdio: ['ignore', 'pipe', 'ignore'],
-  });
-  return proc.stdout;
-}
-
-async function playNext(guildId) {
-  const q = queues.get(guildId);
-  if (!q) return;
-  const { createAudioResource, StreamType } = lib();
-  if (!q.loop || !q.now) q.now = q.tracks.shift();
-  if (!q.now) {
-    // Queue finished: hang around for 2 minutes, then leave
-    q.idleTimer = setTimeout(() => destroy(guildId), 120_000);
-    return;
-  }
-  clearTimeout(q.idleTimer);
-  q.player.play(createAudioResource(await stream(q.now.url), { inputType: StreamType.Arbitrary }));
-}
-
-function destroy(guildId) {
-  const q = queues.get(guildId);
-  if (!q) return;
-  clearTimeout(q.idleTimer);
-  q.player.stop(true);
-  q.connection.destroy();
-  queues.delete(guildId);
-}
-
-function current(ctx, needSameChannel = true) {
-  const q = queues.get(ctx.guild.id);
-  assert(q, "Nothing's playing right now.");
-  if (needSameChannel) assert(ctx.member.voice?.channelId === q.channelId, 'Join my voice channel first.');
-  return q;
+  if (res?.exception) console.warn('[music] search failed:', res.exception.message || res.exception.severity);
+  return res?.tracks?.length ? res : null;
 }
 
 const base = { guildOnly: true, category: 'music' };
-
 module.exports = [
   {
     ...base,
     name: 'play',
-    description: 'Play a song from YouTube (search or link)',
+    description: 'Play a song or a link in your voice channel',
     aliases: ['p'],
     defer: true,
-    options: [{ name: 'song', type: 'string', required: true, description: 'Song name or link' }],
+    options: [{ name: 'song', description: 'Song name, or a link', required: true }],
     async run(ctx, a) {
       assert(isOn(ctx.guild.id, 'music'), 'Music is switched off in this server.');
-      const { joinVoiceChannel, createAudioPlayer, AudioPlayerStatus, VoiceConnectionStatus, entersState } = lib();
-      const vc = ctx.member.voice?.channel;
+      const vc = ctx.member?.voice?.channel;
       assert(vc, 'Join a voice channel first.');
-      ytdlp.requireFfmpeg('Music');
-      const track = { ...(await lookup(a.song)), by: ctx.user.id };
-      let q = queues.get(ctx.guild.id);
-      if (q) assert(q.channelId === vc.id, "I'm already playing in another channel.");
+      await lava.ensureStarted(ctx.client);
+      let player = lava.getPlayer(ctx.guild.id);
+      if (player) assert(player.voiceChannelId === vc.id, "I'm already playing in another channel.");
       else {
-        const connection = joinVoiceChannel({ channelId: vc.id, guildId: ctx.guild.id, adapterCreator: ctx.guild.voiceAdapterCreator, selfDeaf: true });
-        await entersState(connection, VoiceConnectionStatus.Ready, 20_000).catch(() => {
-          connection.destroy();
-          throw new UserError("I couldn't connect to that voice channel.");
-        });
-        const player = createAudioPlayer();
-        connection.subscribe(player);
-        q = { player, connection, tracks: [], now: null, loop: false, channelId: vc.id };
-        queues.set(ctx.guild.id, q);
-        player.on(AudioPlayerStatus.Idle, () => playNext(ctx.guild.id));
-        player.on('error', () => playNext(ctx.guild.id));
-        connection.on(VoiceConnectionStatus.Disconnected, () => destroy(ctx.guild.id));
+        player = lava.createPlayer(ctx, vc.id);
+        await player.connect();
       }
-      q.tracks.push(track);
-      if (!q.now || q.player.state.status === AudioPlayerStatus.Idle) {
-        await playNext(ctx.guild.id);
-        return card({ description: `🎶 Now playing **[${trunc(track.title, 150)}](${track.url})** (${fmtDur(track.duration)})`, color: C.fun });
+      const res = await search(player, a.song.trim(), ctx.user);
+      if (!res) throw new UserError("I couldn't find that song.");
+      const wasCurrent = player.queue.current;
+      player.queue.add(res.tracks);
+      if (!player.playing) {
+        if (!player.queue.current) await player.play();
+        else await player.resume().catch(() => {});
       }
-      return ok(`Queued **${trunc(track.title, 150)}** at #${q.tracks.length}.`);
+      if (res.playlistInfo && res.tracks.length > 1)
+        return ok(
+          `Queued playlist **${trunc(res.playlistInfo.name || 'Playlist', 80)}** (${res.tracks.length} tracks).`,
+        );
+      const first = res.tracks[0];
+      if (wasCurrent)
+        return ok(`Queued **${trunc(first.info.title, 150)}** at #${player.queue.tracks.length}.`);
+      const now = player.queue.current || first;
+      return card({
+        description: `🎶 Now playing **[${trunc(now.info.title, 150)}](${now.info.uri})** (${fmtDur(now.info.duration || 0)})`,
+        color: C.fun,
+      });
     },
   },
   {
     ...base,
     name: 'skip',
-    description: 'Skip the current song',
-    run(ctx) {
-      const q = current(ctx);
-      q.loop = false;
-      q.player.stop();
-      return ok('Skipped.');
+    description: 'Skip the song that is playing',
+    aliases: ['s'],
+    async run(ctx) {
+      const player = playerFor(ctx);
+      if (!player.queue.current) return ok('Nothing is playing right now.');
+      await player.setRepeatMode('off').catch(() => {});
+      await player.skip();
+      return ok('⏭ Skipped.');
     },
   },
   {
     ...base,
     name: 'stop',
     description: 'Stop the music and leave the voice channel',
-    aliases: ['leave', 'disconnect'],
-    run(ctx) {
-      current(ctx);
-      destroy(ctx.guild.id);
+    aliases: ['leave'],
+    async run(ctx) {
+      const player = playerFor(ctx);
+      await player.destroy('Stopped by user');
       return ok('Stopped. See ya! 👋');
     },
   },
@@ -148,55 +101,68 @@ module.exports = [
     ...base,
     name: 'pause',
     description: 'Pause the music',
-    run(ctx) {
-      current(ctx).player.pause();
-      return ok('Paused.');
+    async run(ctx) {
+      const player = playerFor(ctx);
+      await player.pause(true);
+      return ok('⏸ Paused.');
     },
   },
   {
     ...base,
     name: 'resume',
     description: 'Resume the music',
-    run(ctx) {
-      current(ctx).player.unpause();
-      return ok('Back on.');
+    async run(ctx) {
+      const player = playerFor(ctx);
+      await player.resume();
+      return ok('▶ Back on.');
     },
   },
   {
     ...base,
     name: 'queue',
-    description: "See what's coming up",
+    description: 'Show what is queued up next',
     aliases: ['q'],
-    run(ctx) {
-      const q = current(ctx, false);
+    async run(ctx) {
+      const player = playerFor(ctx, false);
+      const lines = [];
+      if (player.queue.current) lines.push(`🎶 Now: ${trackLine(player.queue.current)}`);
+      const upNext = player.queue.tracks || [];
+      if (upNext.length) {
+        lines.push('', '**Up next:**', ...upNext.slice(0, 15).map((t, i) => trackLine(t, i + 1)));
+        if (upNext.length > 15) lines.push(`…and ${upNext.length - 15} more`);
+      }
+      if (!lines.length) lines.push('Nothing queued.');
+      if (player.repeatMode === 'track') lines.push('', '🔁 Looping this song.');
+      else if (player.repeatMode === 'queue') lines.push('', '🔁 Looping the queue.');
+      return card({ title: 'Music queue', description: lines.join('\n') });
+    },
+  },
+  {
+    ...base,
+    name: 'nowplaying',
+    description: 'Show the song playing right now',
+    aliases: ['np'],
+    async run(ctx) {
+      const player = playerFor(ctx, false);
+      const cur = player.queue.current;
+      assert(cur, "Nothing's playing right now.");
+      const by = cur.requester?.id || cur.requester;
+      const askedBy = by && /^\d{15,}$/.test(String(by)) ? `, asked for by <@${by}>` : '';
       return card({
-        title: '🎶 Queue',
-        description: `**Now:** ${q.now ? `[${trunc(q.now.title, 100)}](${q.now.url})` : 'nothing'}${q.loop ? ' 🔁' : ''}\n\n${
-          q.tracks.slice(0, 15).map((t, i) => `${i + 1}. ${trunc(t.title, 80)} (${fmtDur(t.duration)})`).join('\n') || 'Nothing queued.'
-        }`,
+        description: `🎶 Now playing **[${trunc(cur.info.title, 150)}](${cur.info.uri})** (${fmtDur(cur.info.duration || 0)})${askedBy}`,
         color: C.fun,
       });
     },
   },
   {
     ...base,
-    name: 'nowplaying',
-    description: "What's playing right now",
-    aliases: ['np'],
-    run(ctx) {
-      const q = current(ctx, false);
-      assert(q.now, 'Nothing is playing.');
-      return card({ description: `🎶 **[${trunc(q.now.title, 150)}](${q.now.url})**, asked for by <@${q.now.by}>`, color: C.fun });
-    },
-  },
-  {
-    ...base,
     name: 'loop',
     description: 'Loop the current song on or off',
-    run(ctx) {
-      const q = current(ctx);
-      q.loop = !q.loop;
-      return ok(q.loop ? '🔁 Looping this song.' : 'Loop off.');
+    async run(ctx) {
+      const player = playerFor(ctx);
+      const next = player.repeatMode === 'track' ? 'off' : 'track';
+      await player.setRepeatMode(next);
+      return ok(next === 'track' ? '🔁 Looping this song.' : 'Loop off.');
     },
   },
 ];

@@ -1,4 +1,10 @@
-const { PermissionFlagsBits: P, ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } = require('discord.js');
+const {
+  PermissionFlagsBits: P,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  MessageFlags,
+} = require('discord.js');
 const db = require('../lib/db');
 const { card, ok, C } = require('../lib/ui');
 const { assert, ts, shuffle, randInt } = require('../lib/util');
@@ -21,7 +27,11 @@ function verifyPanel(guild) {
     color: C.primary,
     rows: [
       new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId('verify:start').setLabel('Verify me').setEmoji('✅').setStyle(ButtonStyle.Success),
+        new ButtonBuilder()
+          .setCustomId('verify:start')
+          .setLabel('Verify me')
+          .setEmoji('✅')
+          .setStyle(ButtonStyle.Success),
       ),
     ],
   });
@@ -30,7 +40,10 @@ function verifyPanel(guild) {
 async function grant(i) {
   const cfg = db.guild(i.guild.id).verify;
   const role = i.guild.roles.cache.get(cfg.role);
-  if (!role) return i.reply(eph(card({ description: "Verification isn't fully set up yet. Ping a mod!", color: C.error })));
+  if (!role)
+    return i.reply(
+      eph(card({ description: "Verification isn't fully set up yet. Ping a mod!", color: C.error })),
+    );
   await i.member.roles.add(role, 'Passed verification');
   if (cfg.removeRole) await i.member.roles.remove(cfg.removeRole, 'Passed verification').catch(() => {});
   const p = eph(card({ description: `✅ You're in! Enjoy ${i.guild.name}.`, color: C.success }));
@@ -55,8 +68,20 @@ module.exports = [
       { name: 'enabled', type: 'boolean', description: 'Turn it on or off' },
       { name: 'joins', type: 'integer', min: 3, max: 100, description: 'Joins that count as a raid...' },
       { name: 'seconds', type: 'integer', min: 3, max: 300, description: '...within this many seconds' },
-      { name: 'action', type: 'string', lower: true, choices: ['alert', 'timeout', 'kick', 'ban'], description: 'What happens to raiders' },
-      { name: 'min_account_days', type: 'integer', min: 0, max: 365, description: 'Kick accounts younger than this (0 = off)' },
+      {
+        name: 'action',
+        type: 'string',
+        lower: true,
+        choices: ['alert', 'timeout', 'kick', 'ban'],
+        description: 'What happens to raiders',
+      },
+      {
+        name: 'min_account_days',
+        type: 'integer',
+        min: 0,
+        max: 365,
+        description: 'Kick accounts younger than this (0 = off)',
+      },
     ],
     run(ctx, a) {
       const cfg = db.guild(ctx.guild.id).antiraid;
@@ -87,7 +112,9 @@ module.exports = [
       cfg.raidUntil = a.enabled ? Date.now() + RAID_LENGTH : 0;
       db.save();
       return a.enabled
-        ? ok(`Raid mode is on until ${ts(cfg.raidUntil, 't')}. New joins get: **${cfg.action}**.${cfg.enabled ? '' : ' (Anti-raid itself is off, so turn it on with `antiraid on` for this to do anything.)'}`)
+        ? ok(
+            `Raid mode is on until ${ts(cfg.raidUntil, 't')}. New joins get: **${cfg.action}**.${cfg.enabled ? '' : ' (Anti-raid itself is off, so turn it on with `antiraid on` for this to do anything.)'}`,
+          )
         : ok('Raid mode is off. Back to normal.');
     },
   },
@@ -98,7 +125,13 @@ module.exports = [
     perms: [P.Administrator],
     options: [
       { name: 'enabled', type: 'boolean', description: 'Turn it on or off' },
-      { name: 'punishment', type: 'string', lower: true, choices: ['strip', 'kick', 'ban'], description: 'strip removes their admin roles' },
+      {
+        name: 'punishment',
+        type: 'string',
+        lower: true,
+        choices: ['strip', 'kick', 'ban'],
+        description: 'strip removes their admin roles',
+      },
       { name: 'seconds', type: 'integer', min: 5, max: 600, description: 'Time window for the limits' },
     ],
     run(ctx, a) {
@@ -124,7 +157,14 @@ module.exports = [
     perms: [P.Administrator],
     options: [
       { name: 'action', type: 'string', required: true, choices: LIMITS, description: 'Which action' },
-      { name: 'limit', type: 'integer', required: true, min: 1, max: 50, description: 'How many before I step in' },
+      {
+        name: 'limit',
+        type: 'integer',
+        required: true,
+        min: 1,
+        max: 50,
+        description: 'How many before I step in',
+      },
     ],
     run(ctx, a) {
       const key = LIMITS.find((k) => k.toLowerCase() === a.action.toLowerCase());
@@ -145,7 +185,11 @@ module.exports = [
       if (had) list.splice(list.indexOf(a.user.id), 1);
       else list.push(a.user.id);
       db.save();
-      return ok(had ? `${a.user.username} is no longer trusted.` : `${a.user.username} is trusted. Anti-nuke won't touch them.`);
+      return ok(
+        had
+          ? `${a.user.username} is no longer trusted.`
+          : `${a.user.username} is trusted. Anti-nuke won't touch them.`,
+      );
     },
   },
   {
@@ -156,14 +200,26 @@ module.exports = [
     options: [
       { name: 'role', type: 'role', required: true, description: 'Role to give verified members' },
       { name: 'channel', type: 'channel', required: true, description: 'Where the verify button goes' },
-      { name: 'mode', type: 'string', lower: true, choices: ['button', 'captcha'], description: 'Plain button, or a quick math captcha' },
+      {
+        name: 'mode',
+        type: 'string',
+        lower: true,
+        choices: ['button', 'captcha'],
+        description: 'Plain button, or a quick math captcha',
+      },
       { name: 'remove_role', type: 'role', description: 'Optional "unverified" role to take away' },
     ],
     async run(ctx, a) {
       assert(a.channel.isTextBased(), 'Pick a text channel for the button.');
       assert(a.role.editable, `I can't hand out ${a.role.name}. Move my role above it first.`);
       const cfg = db.guild(ctx.guild.id).verify;
-      Object.assign(cfg, { enabled: true, role: a.role.id, channel: a.channel.id, mode: a.mode || 'button', removeRole: a.remove_role?.id || null });
+      Object.assign(cfg, {
+        enabled: true,
+        role: a.role.id,
+        channel: a.channel.id,
+        mode: a.mode || 'button',
+        removeRole: a.remove_role?.id || null,
+      });
       db.save();
       await a.channel.send(verifyPanel(ctx.guild));
       return ok(
@@ -177,7 +233,9 @@ module.exports = [
     name: 'verify',
     description: 'Post the verification button again',
     ...admin,
-    options: [{ name: 'channel', type: 'channel', description: 'Where to post it (defaults to the configured one)' }],
+    options: [
+      { name: 'channel', type: 'channel', description: 'Where to post it (defaults to the configured one)' },
+    ],
     async run(ctx, a) {
       const cfg = db.guild(ctx.guild.id).verify;
       assert(cfg.role, 'Run `verifysetup` first.');
@@ -187,23 +245,36 @@ module.exports = [
     },
     async onComponent(i, [step, value]) {
       const cfg = db.guild(i.guild.id).verify;
-      if (!cfg.enabled) return i.reply(eph(card({ description: 'Verification is switched off right now.', color: C.warn })));
-      if (i.member.roles.cache.has(cfg.role)) return i.reply(eph(card({ description: "You're already verified. 👍" })));
+      if (!cfg.enabled)
+        return i.reply(eph(card({ description: 'Verification is switched off right now.', color: C.warn })));
+      if (i.member.roles.cache.has(cfg.role))
+        return i.reply(eph(card({ description: "You're already verified. 👍" })));
       const key = `${i.guild.id}:${i.user.id}`;
       if (step === 'start') {
         if (cfg.mode !== 'captcha') return grant(i);
         const c = captcha();
         pending.set(key, c.answer);
         const row = new ActionRowBuilder().addComponents(
-          c.options.map((n) => new ButtonBuilder().setCustomId(`verify:answer:${n}`).setLabel(String(n)).setStyle(ButtonStyle.Secondary)),
+          c.options.map((n) =>
+            new ButtonBuilder()
+              .setCustomId(`verify:answer:${n}`)
+              .setLabel(String(n))
+              .setStyle(ButtonStyle.Secondary),
+          ),
         );
         return i.reply(eph(card({ title: 'Quick check', description: c.question, rows: [row] })));
       }
       if (step === 'answer') {
         const right = pending.get(key);
         pending.delete(key);
-        if (right === undefined) return i.update(card({ description: 'That puzzle expired. Press **Verify me** again.', color: C.warn }));
-        if (Number(value) !== right) return i.update(card({ description: '❌ Not quite. Press **Verify me** to get a new one.', color: C.error }));
+        if (right === undefined)
+          return i.update(
+            card({ description: 'That puzzle expired. Press **Verify me** again.', color: C.warn }),
+          );
+        if (Number(value) !== right)
+          return i.update(
+            card({ description: '❌ Not quite. Press **Verify me** to get a new one.', color: C.error }),
+          );
         await i.update(card({ description: 'Correct!', color: C.success }));
         return grant(i);
       }

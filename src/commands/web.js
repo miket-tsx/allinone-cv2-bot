@@ -1,7 +1,7 @@
 // Lookups and games backed by free public APIs that don't need keys.
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const { card, C } = require('../lib/ui');
-const { assert, fetchJson, shuffle, fmtNum, ts, UserError } = require('../lib/util');
+const { assert, fetchJson, shuffle, fmtNum, ts } = require('../lib/util');
 
 const WMO = {
   0: '☀️ Clear',
@@ -43,101 +43,6 @@ async function geo(place) {
   );
   assert(g.results?.length, "Couldn't find that place. Double-check the spelling?");
   return g.results[0];
-}
-
-// The old restcountries v3.1 endpoint (restcountries.com/v3.1/name/...) now 301s to a
-// "this API version has been deprecated" stub, which is why every lookup failed. Their own
-// dataset is still public on the CDN, so pull it once, cache it, and search locally: same
-// fields, no API key, and it also handles "usa", "PRC", "Holland" and plain typos.
-const COUNTRY_URLS = [
-  'https://cdn.jsdelivr.net/gh/restcountries/restcountries@master/src/main/resources/countriesV3.1.json',
-  'https://raw.githubusercontent.com/restcountries/restcountries/master/src/main/resources/countriesV3.1.json',
-];
-const COUNTRY_TTL = 24 * 60 * 60 * 1000;
-// Shorthands the dataset doesn't list but people type anyway (GB and CN are ISO codes)
-const COUNTRY_ALIASES = {
-  prc: 'CN',
-  england: 'GB',
-  scotland: 'GB',
-  wales: 'GB',
-  'northern ireland': 'GB',
-  drc: 'CD',
-};
-let countryCache = null;
-
-const normName = (s) =>
-  String(s || '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim()
-    .toLowerCase();
-
-const countryNames = (c) =>
-  [c.name?.common, c.name?.official, c.cca2, c.cca3, c.ccn3, ...(c.altSpellings || [])].filter(Boolean);
-
-function editDistance(a, b) {
-  if (a === b) return 0;
-  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
-    const cur = [i];
-    for (let j = 1; j <= b.length; j++)
-      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-    prev = cur;
-  }
-  return prev[b.length];
-}
-
-function findCountry(list, index, query) {
-  const q = normName(query);
-  if (!q) return null;
-  if (index.has(q)) return index.get(q);
-  if (COUNTRY_ALIASES[q]) return list.find((c) => c.cca2 === COUNTRY_ALIASES[q]) || null;
-  if (q.length >= 4) {
-    const hits = list.filter((c) =>
-      countryNames(c).some((n) => {
-        const x = normName(n);
-        return x.length >= 4 && (x.includes(q) || q.includes(x));
-      }),
-    );
-    // "china" also matches "Taiwan, Province of China"; the shortest name is the intended one
-    if (hits.length) return hits.sort((a, b) => a.name.common.length - b.name.common.length)[0];
-  }
-  let best = null;
-  let bestD = Infinity;
-  for (const c of list)
-    for (const n of countryNames(c)) {
-      const x = normName(n);
-      if (x.length < 4) continue;
-      const d = editDistance(q, x);
-      if (d < bestD) {
-        bestD = d;
-        best = c;
-      }
-    }
-  return bestD <= (q.length <= 4 ? 1 : q.length <= 8 ? 2 : 3) ? best : null;
-}
-
-async function countryData() {
-  if (countryCache && Date.now() - countryCache.at < COUNTRY_TTL) return countryCache;
-  for (const url of COUNTRY_URLS) {
-    try {
-      const list = await fetchJson(url, { timeout: 20_000 });
-      if (!Array.isArray(list) || list.length < 100) continue;
-      const index = new Map();
-      for (const c of list)
-        for (const n of countryNames(c)) {
-          const k = normName(n);
-          if (k && !index.has(k)) index.set(k, c);
-        }
-      countryCache = { at: Date.now(), list, index };
-      return countryCache;
-    } catch {
-      // mirror down or slow: try the next one, and keep the stale copy if we have one
-    }
-  }
-  if (countryCache) return countryCache;
-  throw new UserError("I couldn't fetch the country list just now (the host had trouble reaching the CDN). Try again in a minute.");
 }
 
 module.exports = [
@@ -430,17 +335,15 @@ module.exports = [
     defer: true,
     options: [{ name: 'name', type: 'string', required: true, description: 'Which country?' }],
     async run(ctx, a) {
-      const { list, index } = await countryData();
-      const c = findCountry(list, index, a.name);
-      assert(c, `I couldn't match "${a.name}" to a country. Try the English name, like \`china\` or \`united states\`.`);
+      const c = await require('../lib/countries').find(a.name);
       return card({
         title: `${c.flag || ''} ${c.name.common}`,
-        thumbnail: c.flags?.png,
+        thumbnail: require('../lib/countries').flagUrl(c),
         fields: [
           ['Official', c.name.official],
           ['Capital', (c.capital || ['—']).join(', ')],
           ['Region', `${c.region}${c.subregion ? ` / ${c.subregion}` : ''}`],
-          ['Population', fmtNum(c.population)],
+          ['Calling code', require('../lib/countries').callingCode(c)],
           ['Area', `${fmtNum(c.area)} km²`],
           [
             'Currencies',
@@ -450,7 +353,6 @@ module.exports = [
           ],
           ['Languages', Object.values(c.languages || {}).join(', ') || '—'],
         ],
-        footer: c.cca3 ? `${c.cca3} · restcountries data` : undefined,
         color: C.info,
       });
     },

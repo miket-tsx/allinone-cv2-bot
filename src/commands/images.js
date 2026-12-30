@@ -66,8 +66,10 @@ module.exports = [
     (d) => ({ title: d.title.slice(0, 200), url: d.url, footer: `r/${d.subreddit} · 👍 ${d.ups}` }),
     ['memes'],
   ),
-  // api.waifu.pics stopped resolving, so this rides on nekos.best like the others
-  nb('waifu', '✨ Waifu'),
+  img('waifu', 'Random anime waifu art (SFW, I promise)', 'https://api.waifu.pics/sfw/waifu', (d) => ({
+    title: '✨ Waifu',
+    url: d.url,
+  })),
   nb('neko', '🐾 Neko'),
   nb('kitsune', '🦊 Kitsune'),
   nb('husbando', '✨ Husbando'),

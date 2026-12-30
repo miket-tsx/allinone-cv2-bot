@@ -10,7 +10,9 @@ const MAX_DOCS = 50;
 const MAX_DOC_CHARS = 40_000;
 const CHUNK = 900;
 const STOP = new Set(
-  'the and for are but not you your with this that have from they will can what when where how who why which our out was were has had all any its his her she him them then than there their about into just like also only some more most very been does did dont cant wont should would could please hey bot'.split(' '),
+  'the and for are but not you your with this that have from they will can what when where how who why which our out was were has had all any its his her she him them then than there their about into just like also only some more most very been does did dont cant wont should would could please hey bot'.split(
+    ' ',
+  ),
 );
 
 // Rough stemming so "advertise", "advertising" and "advertised" all match each other
@@ -38,7 +40,8 @@ function remember(guildId, text, by) {
 function forget(guildId, ref) {
   const ai = store(guildId);
   const q = String(ref).toLowerCase();
-  const hit = ai.memories.find((m) => m.id === ref) || ai.memories.find((m) => m.text.toLowerCase().includes(q));
+  const hit =
+    ai.memories.find((m) => m.id === ref) || ai.memories.find((m) => m.text.toLowerCase().includes(q));
   if (!hit) return null;
   ai.memories = ai.memories.filter((m) => m !== hit);
   db.save();
@@ -118,7 +121,12 @@ function promptContext(guildId, request) {
   const ai = store(guildId);
   const parts = [];
   if (ai.memories.length)
-    parts.push(`Things the staff asked you to remember about this server:\n${ai.memories.slice(-40).map((m) => `- ${m.text}`).join('\n')}`);
+    parts.push(
+      `Things the staff asked you to remember about this server:\n${ai.memories
+        .slice(-40)
+        .map((m) => `- ${m.text}`)
+        .join('\n')}`,
+    );
   const hits = search(guildId, request);
   if (hits.length)
     parts.push(
@@ -127,4 +135,14 @@ function promptContext(guildId, request) {
   return parts.join('\n\n');
 }
 
-module.exports = { remember, forget, addDoc, removeDoc, search, promptContext, chunks, MAX_DOCS, MAX_MEMORIES };
+module.exports = {
+  remember,
+  forget,
+  addDoc,
+  removeDoc,
+  search,
+  promptContext,
+  chunks,
+  MAX_DOCS,
+  MAX_MEMORIES,
+};

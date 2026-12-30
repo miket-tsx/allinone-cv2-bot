@@ -22,11 +22,15 @@ module.exports = {
         allowedMentions: { users: [member.id] },
       }).catch(() => {});
     }
-    sendLog(member.guild, {
-      title: 'New member',
-      color: C.success,
-      description: `<@${member.id}> (${member.user.tag})`,
-      fields: [['Account age', ts(member.user.createdAt, 'R')]],
-    }, 'members');
+    sendLog(
+      member.guild,
+      {
+        title: 'New member',
+        color: C.success,
+        description: `<@${member.id}> (${member.user.tag})`,
+        fields: [['Account age', ts(member.user.createdAt, 'R')]],
+      },
+      'members',
+    );
   },
 };

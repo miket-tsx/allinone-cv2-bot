@@ -14,7 +14,7 @@ module.exports = {
       const ctx = new Ctx({ client, interaction, prefix: '/', commandName: cmd.name });
       return execute(ctx, cmd);
     }
-    if (interaction.isMessageComponent()) {
+    if (interaction.isMessageComponent() || interaction.isModalSubmit()) {
       const [name, ...parts] = interaction.customId.split(':');
       const cmd = client.commands.get(name);
       // collectors handle their own components

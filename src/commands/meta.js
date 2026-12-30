@@ -163,7 +163,9 @@ module.exports = [
       const SL = require('../slash');
       return card({
         title: `/ ${SL.length} slash commands`,
-        description: SL.map((e) => (typeof e === 'string' ? `\`/${e}\`` : `\`/${e.name}\` (${Object.keys(e.sub).length} subcommands)`)).join(' '),
+        description: SL.map((e) =>
+          typeof e === 'string' ? `\`/${e}\`` : `\`/${e.name}\` (${Object.keys(e.sub).length} subcommands)`,
+        ).join(' '),
         color: C.primary,
       });
     },

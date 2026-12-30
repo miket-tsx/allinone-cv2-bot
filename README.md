@@ -2,11 +2,11 @@
 
 A Discord bot that tries to do a bit of everything: moderation, economy, levels, giveaways, games, and a lot of small tools. It's built on discord.js v14, and every reply uses Discord's newer **Components V2** layout instead of classic embeds.
 
-There are 693 commands in total. All of them work with a prefix (`!` by default). Slash commands cover the most used ones plus every bigger feature (automod, tickets, backups and so on) as subcommands, while staying at exactly 100, which is Discord's limit. The full list, with aliases and permissions, is in **[COMMANDS.md](COMMANDS.md)**.
+There are 1,594 commands in total. All of them work with a prefix (`!` by default). Slash commands cover the most used ones plus every bigger feature (automod, tickets, backups and so on) as subcommands, while staying at exactly 100, which is Discord's limit.
 
 ## Getting it running
 
-You'll need Node.js 22.12 or newer (`@discordjs/voice` requires it, and 22.5+ gives you the SQLite storage). Older Node falls back to a single JSON file and can't do music.
+You'll need Node.js 22.5 or newer for the SQLite storage. It still runs on 18.17+, but falls back to a single JSON file.
 
 1. Create an application in the [Discord Developer Portal](https://discord.com/developers/applications) and add a bot to it.
 2. Under **Bot**, turn on the **Server Members** and **Message Content** intents. Prefix commands won't work without the second one.
@@ -55,9 +55,16 @@ Global slash commands can take a while to show up. While you're testing, set `DE
 | automation | 7 | scheduled and repeating messages, YouTube / Twitch / Reddit / RSS alerts |
 | backup | 5 | back up roles, channels and permissions; restore what's missing; export as JSON |
 | music | 8 | YouTube playback (optional, see below) |
-| download | 1 | `download` a YouTube/Instagram video straight into the channel (nothing stored) |
 | ai | 8 | AI memory, server docs and FAQ answers, AI moderation |
 | features | 2 | switch any feature or whole command category on or off per server |
+| download | 1 | download videos or audio from YouTube, Instagram, TikTok, X, Reddit and ~1,800 other sites |
+| calculators | 247 | money (mortgage, savings, margins, tax), health (BMR, TDEE, pace), geometry, physics, electronics, chemistry, stats, cooking, travel |
+| units | 285 | quick converters like `!kg2lb`, `!kwh2btu`, `!gib2gb`, `!mph2knot` |
+| lookup | 155 | word tools, books, songs, films, TV, anime, Steam, game deals, weather, air quality, holidays, space, recipes, crypto, F1, DNS records |
+| devtools | 84 | UUIDs, hashes, base32/64, JSON/CSV/YAML, CIDR and IP maths, SSL and header checks, package lookups (npm, PyPI, crates, Docker...) |
+| serverutils | 60 | role audits, member searches, bulk role tools, permission checks, invites, audit log, channel tree |
+| writing | 51 | word counts, readability, filler-word finder, list and cleanup tools |
+| games | 18 | wordle, hangman, tic-tac-toe, type race, flag and emoji quizzes, minesweeper |
 
 Type `!help` (or `/help`) in Discord to browse all of it.
 
@@ -76,36 +83,13 @@ Most features do nothing until you set them up, so turning the bot on in a busy 
 
 Automod and Discord's own AutoMod work together: `/automod native` copies your bad words and mention limit into Discord's AutoMod, which also works while the bot is offline. The bot-side filters cover the rest (spam, duplicates, caps, emoji walls...).
 
-### Music (optional)
+### Music
 
-Music is the least reliable part of the bot. YouTube breaks third-party players every few months, and voice needs extra native pieces.
+Music is still the least reliable part of the bot, because YouTube changes things every few months. `npm install` now pulls in everything else it needs (the voice packages and ffmpeg), and the bot finds yt-dlp by itself: it checks `YTDLP_PATH`, your PATH, the usual pip / pipx / winget / scoop folders on Windows and Linux, and `python -m yt_dlp`. If none of those work it downloads the official yt-dlp into `data/bin` and keeps it updated weekly. YouTube also needs a JavaScript runtime now, so the bot hands yt-dlp its own Node.js.
 
-The voice packages (`@discordjs/voice`, `@snazzah/davey`, `opusscript`, `libsodium-wrappers`) are already listed in `package.json`, so a normal `npm install` pulls them in. What you still need on the machine:
+### Downloads
 
-```bash
-ffmpeg --version    # must be on PATH
-```
-
-`opusscript` is the pure-JS Opus encoder, which is plenty for a handful of listeners; if you're on a small VPS and CPU matters, swap it for `@discordjs/opus`.
-
-**yt-dlp takes care of itself.** `src/lib/ytdlp.js` looks for `yt-dlp` on `PATH` (or `YTDLP_PATH`), and if there isn't one it downloads the official build into `data/bin/` the first time a music or download command runs. In Termux it pulls the Python zipapp instead, so `python3` has to exist there. Shared Android storage
-can't run files we write, so in that case the binary lands in `~/.cache/allinone/bin` instead; set
-`YTDLP_DIR` to choose the folder, or `YTDLP_PATH` to point at a yt-dlp you installed yourself. Delete
-the cached file to force a fresh copy when YouTube breaks an old build.
-
-If ffmpeg (or the voice packages) turn out to be missing, the music commands say so instead of failing
-silently. One more gotcha: voice needs native modules, and those won't load from Android shared storage
-(the usual `/sdcard/Download`). If the bot lives there, move the project into Termux's home directory
-and run `npm install` again.
-
-### Downloading videos
-
-`s!download <link>` grabs a YouTube, Instagram, TikTok, Twitter/X, Reddit, Vimeo or
-Facebook post and posts the file straight into the channel. It works the same way as music — yt-dlp
-fetches it, ffmpeg merges the audio and video when it has to — but nothing is kept: the file goes to
-a temp folder, gets uploaded, and the folder is wiped either way. Quality drops automatically for
-long videos (720p, then 480p, then 360p) so the result fits Discord's 25 MB upload limit; anything
-still too big is refused with the reason.
+`/download link:<url>` (or `!dl <url>`) grabs a video and posts it. `format: audio` gives you an mp3 instead. It picks a format that fits the server's upload limit (10 MB, or 50/100 MB on boost level 2/3) and shrinks it with ffmpeg when needed. If it still won't fit you get the link back. Videos up to 20 minutes, two downloads at a time. Instagram and some others need a logged-in session: export a cookies.txt from your browser and set `COOKIES_FILE` in `.env`.
 
 ### Social alerts
 
@@ -119,18 +103,16 @@ Mention the bot and just ask, like you would a human mod:
 > @Slash lock #general and put a 10s slowmode on #memes
 > @Slash who got timed out today, and what's 15% of 240?
 
-It runs on [Groq](https://console.groq.com) (free tier works). Put your key in `GROQ_API_KEY` and you're done. If a model name in `.env` stops working, run `curl -s https://api.groq.com/openai/v1/models -H "Authorization: Bearer $GROQ_API_KEY"` to see what your key can use; `GROQ_MODEL`, `GROQ_ROUTER_MODEL`, `GROQ_VISION_MODEL` and `GROQ_GUARD_MODEL` are all overridable.
+It runs on [Groq](https://console.groq.com) (free tier works). Put your key in `GROQ_API_KEY` and you're done. It uses `openai/gpt-oss-120b` by default; if Groq retires a model, the bot switches to one that still exists and says so in the console. `!aistatus` (or `/ai status`) tests the key and shows which models are in use.
 
-Groq is behind Cloudflare, which rejects the default Node.js user agent with `error code: 1010`. `src/ai/groq.js` sends a browser-like `User-Agent` header to avoid that; keep it if you rewrite the client.
-
-**What it can do:** 797 things. That's 104 direct server actions (roles, channels, members, messages, threads, server settings, emojis, invites, webhooks, AutoMod, and its own memory and docs) plus every one of the bot's 693 commands, which it can run for you.
+**What it can do:** 1,698 things. That's 104 direct server actions (roles, channels, members, messages, threads, server settings, emojis, invites, webhooks, AutoMod, and its own memory and docs) plus every one of the bot's 1,594 commands, which it can run for you.
 
 **It knows your server:**
 - `/ai remember` teaches it facts ("our mod role is called Guardians"). It can also save facts itself when an admin asks it to.
 - `/ai docadd` uploads rules, FAQs or guides (paste text or attach a .txt / .md). The relevant parts get pulled into each request, and `/ai ask` answers questions only from those docs.
-- Attach a screenshot when you mention it and it reads the image (a vision model on Groq: Qwen3.8-27B by default, set `GROQ_VISION_MODEL` to change it).
+- Attach a screenshot when you mention it and it reads the image (Qwen 3.8 on Groq).
 
-**AI moderation (opt-in):** `/ai moderation enabled:true` runs messages through a safety model on Groq (GPT-OSS Safeguard by default, `GROQ_GUARD_MODEL` to change it). It either flags them in the mod log or deletes them too. Mods are skipped, it's capped at 20 checks per minute per server so it can't burn your Groq quota, and noisy categories like "specialized advice" are ignored. It can be wrong, so treat it as a helper.
+**AI moderation (opt-in):** `/ai moderation enabled:true` runs messages through GPT-OSS Safeguard on Groq. It either flags them in the mod log or deletes them too. Mods are skipped, and it's capped at 3 checks a minute because that's what Groq's free tier allows for that model. Noisy categories like "specialized advice" are ignored. It can be wrong, so treat it as a helper.
 
 **How it stays safe:**
 - It acts with *your* permissions, not its own. If you can't ban people, neither can it on your behalf, and it won't create a role with permissions you don't have.
@@ -139,7 +121,7 @@ Groq is behind Cloudflare, which rejects the default Node.js user agent with `er
 - It respects role hierarchy, never touches the server owner, and checks permissions again at the moment it runs each step.
 - Owner-only commands are never offered to the AI.
 
-**How it works:** a quick first call picks the 1 to 4 relevant groups out of 40, so Groq only sees the tools it needs (68 at most, never all 796). Then the model calls tools. Read-only ones run straight away. Changes get queued for your confirmation. Code lives in `src/ai/`; to add a server action, drop an object into one of the files in `src/ai/actions/`.
+**How it works:** a quick first call picks the 1 to 4 relevant groups out of 85, so Groq only sees the tools it needs. Groups are added until the request is about 4,500 tokens, which keeps it under the free tier's 8,000 tokens a minute. Then the model calls tools. Read-only ones run straight away. Changes get queued for your confirmation. Code lives in `src/ai/`; to add a server action, drop an object into one of the files in `src/ai/actions/`.
 
 The design borrows from open-source agents like [discord-bot-agents](https://github.com/fazelllyyy/discord-bot-agents) (plan, execute, summarise, with fuzzy name matching and hierarchy checks).
 
@@ -147,8 +129,6 @@ When `GROQ_API_KEY` isn't set, mentions work like the prefix, so `@Slash ping` s
 
 ## Making it yours
 
-- **The bot's personality:** `prompt/default.md` is sent in front of every AI request. It's plain markdown with `{{bot}}`, `{{server}}`, `{{user}}`, `{{handle}}` and `{{permissions}}` placeholders, and edits apply on the next mention. See `prompt/README.md`.
-- **The command list:** `COMMANDS.md` is generated from `src/commands/` by `npm run docs`. Run it after adding or renaming commands so the docs don't drift.
 - **Choosing slash commands:** the list lives in `src/slash.js`. Discord allows 100 global commands, and `npm test` will tell you if a name doesn't exist or the count is off.
 - **Adding a command:** drop an object into any file in `src/commands/`:
 
@@ -165,6 +145,12 @@ When `GROQ_API_KEY` isn't set, mentions work like the prefix, so `@Slash ping` s
 - **Data:** everything is stored in `data/bot.sqlite` using Node's built-in SQLite, so there's nothing to compile or host. If you're upgrading from an older version, your `data/db.json` gets imported the first time it starts and is kept as `db.json.bak`. Copy the `data` folder now and then as a backup.
 - **Turning things off:** `/features set` switches off any feature or whole command category for a server (say, no economy in a serious server). Moderation, config and meta can't be switched off, so nobody locks themselves out.
 - **APOD:** NASA's demo key is rate-limited. Put your own key in `NASA_KEY` if people use `apod` a lot.
+
+## Troubleshooting
+
+- **The AI only says something vague / "Groq didn't play nice":** fixed in this version. Groq retired the Llama models the bot used to call, so every request failed. Now the real error from Groq is shown, retired models are swapped automatically, and requests stay inside the free tier limits. Run `!aistatus` to check.
+- **Slash commands show up twice:** older versions registered them both globally and per server. Now they live in one place (`SLASH_SCOPE`, per server by default) and the bot deletes the other copy when it starts. You can also run `npm run deploy`, or `npm run deploy -- --clear` to wipe everything. Press Ctrl+R in Discord afterwards to refresh its cache.
+- **Music or downloads say yt-dlp is missing:** set `YTDLP_PATH` in `.env` to the full path of yt-dlp (e.g. `C:\Users\you\AppData\Local\Programs\Python\Python312\Scripts\yt-dlp.exe`), or delete `data/bin` and let the bot download a fresh copy.
 
 ## What's not in here
 

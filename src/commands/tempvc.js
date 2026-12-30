@@ -12,7 +12,10 @@ function myRoom(ctx) {
   const cfg = db.guild(ctx.guild.id).tempvc;
   const ch = ctx.member.voice?.channel;
   assert(ch && cfg.active[ch.id], 'Hop into your temporary voice channel first.');
-  assert(cfg.active[ch.id] === ctx.user.id || ctx.member.permissions.has(P.ManageChannels), "That room isn't yours.");
+  assert(
+    cfg.active[ch.id] === ctx.user.id || ctx.member.permissions.has(P.ManageChannels),
+    "That room isn't yours.",
+  );
   return ch;
 }
 
@@ -30,11 +33,17 @@ module.exports = [
       let category = a.category;
       if (category) assert(category.type === ChannelType.GuildCategory, 'That needs to be a category.');
       category ??= await ctx.guild.channels.create({ name: 'Voice rooms', type: ChannelType.GuildCategory });
-      const hub = await ctx.guild.channels.create({ name: '➕ Join to create', type: ChannelType.GuildVoice, parent: category.id });
+      const hub = await ctx.guild.channels.create({
+        name: '➕ Join to create',
+        type: ChannelType.GuildVoice,
+        parent: category.id,
+      });
       Object.assign(cfg, { hub: hub.id, category: category.id });
       if (a.name) cfg.name = a.name.slice(0, 90);
       db.save();
-      return ok(`Done. Joining ${hub} now makes a private room in **${category.name}**, which goes away when it's empty.`);
+      return ok(
+        `Done. Joining ${hub} now makes a private room in **${category.name}**, which goes away when it's empty.`,
+      );
     },
   },
   {
@@ -43,7 +52,10 @@ module.exports = [
     ...admin,
     async run(ctx) {
       const cfg = db.guild(ctx.guild.id).tempvc;
-      await ctx.guild.channels.cache.get(cfg.hub)?.delete('Temp VCs turned off').catch(() => {});
+      await ctx.guild.channels.cache
+        .get(cfg.hub)
+        ?.delete('Temp VCs turned off')
+        .catch(() => {});
       cfg.hub = null;
       db.save();
       return ok("Temp VCs are off. Rooms that are in use stay until they're empty.");

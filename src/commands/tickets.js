@@ -1,4 +1,11 @@
-const { PermissionFlagsBits: P, ChannelType, ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } = require('discord.js');
+const {
+  PermissionFlagsBits: P,
+  ChannelType,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  MessageFlags,
+} = require('discord.js');
 const db = require('../lib/db');
 const { card, ok, C } = require('../lib/ui');
 const { assert, ts, UserError } = require('../lib/util');
@@ -28,7 +35,11 @@ module.exports = [
     async run(ctx, a) {
       const cfg = tickets.cfgOf(ctx.guild);
       let category = a.category;
-      if (category) assert(category.type === ChannelType.GuildCategory, 'The category option needs a category, not a channel.');
+      if (category)
+        assert(
+          category.type === ChannelType.GuildCategory,
+          'The category option needs a category, not a channel.',
+        );
       category ??= await ctx.guild.channels.create({ name: 'Tickets', type: ChannelType.GuildCategory });
       cfg.category = category.id;
       cfg.staffRoles = [a.staff.id];
@@ -36,7 +47,9 @@ module.exports = [
       db.save();
       return ok(
         `Tickets open in **${category.name}** and ${a.staff} handles them.` +
-          (cfg.logChannel ? ` Transcripts go to <#${cfg.logChannel}>.` : ' Add a transcript channel with `ticketsetup` again, using the logs option.') +
+          (cfg.logChannel
+            ? ` Transcripts go to <#${cfg.logChannel}>.`
+            : ' Add a transcript channel with `ticketsetup` again, using the logs option.') +
           '\nNow post the button with `ticketpanel`.',
       );
     },
@@ -61,7 +74,14 @@ module.exports = [
     name: 'tickettopic',
     description: 'Add or remove a topic in the ticket menu (e.g. "Billing")',
     ...admin,
-    options: [{ name: 'topic', type: 'string', required: true, description: 'Topic name. Use the same name again to remove it' }],
+    options: [
+      {
+        name: 'topic',
+        type: 'string',
+        required: true,
+        description: 'Topic name. Use the same name again to remove it',
+      },
+    ],
     run(ctx, a) {
       const topics = tickets.cfgOf(ctx.guild).topics;
       const i = topics.findIndex((t) => t.toLowerCase() === a.topic.toLowerCase());
@@ -71,7 +91,9 @@ module.exports = [
         topics.push(a.topic.slice(0, 100));
       }
       db.save();
-      return ok(`${i >= 0 ? 'Removed' : 'Added'} **${a.topic}**. Topics: ${topics.join(', ') || 'none (plain button)'}.\nRepost the panel with \`ticketpanel\` to update it.`);
+      return ok(
+        `${i >= 0 ? 'Removed' : 'Added'} **${a.topic}**. Topics: ${topics.join(', ') || 'none (plain button)'}.\nRepost the panel with \`ticketpanel\` to update it.`,
+      );
     },
   },
   {
@@ -115,7 +137,8 @@ module.exports = [
       const t = tickets.cfgOf(i.guild).open[i.channelId];
       if (!t) return i.reply(eph(card({ description: 'This ticket is already closed.', color: C.warn })));
       if (action === 'claim') {
-        if (!tickets.isStaff(i.member)) return i.reply(eph(card({ description: 'Only staff can claim tickets.', color: C.warn })));
+        if (!tickets.isStaff(i.member))
+          return i.reply(eph(card({ description: 'Only staff can claim tickets.', color: C.warn })));
         t.claimedBy = i.user.id;
         db.save();
         await i.message.edit(tickets.welcome(i.guild, t)).catch(() => {});
@@ -125,9 +148,14 @@ module.exports = [
         if (i.user.id !== t.owner && !tickets.isStaff(i.member))
           return i.reply(eph(card({ description: "You can't close someone else's ticket.", color: C.warn })));
         const row = new ActionRowBuilder().addComponents(
-          new ButtonBuilder().setCustomId('ticket:confirmclose').setLabel('Yes, close it').setStyle(ButtonStyle.Danger),
+          new ButtonBuilder()
+            .setCustomId('ticket:confirmclose')
+            .setLabel('Yes, close it')
+            .setStyle(ButtonStyle.Danger),
         );
-        return i.reply(eph(card({ description: 'Close this ticket? A transcript gets saved first.', rows: [row] })));
+        return i.reply(
+          eph(card({ description: 'Close this ticket? A transcript gets saved first.', rows: [row] })),
+        );
       }
       if (action === 'confirmclose') {
         await i.update(card({ description: 'Saving the transcript…' }));
@@ -142,7 +170,10 @@ module.exports = [
     options: [{ name: 'reason', type: 'string', description: 'Why it is being closed' }],
     async run(ctx, a) {
       const t = current(ctx);
-      assert(ctx.user.id === t.owner || tickets.isStaff(ctx.member), "You can't close someone else's ticket.");
+      assert(
+        ctx.user.id === t.owner || tickets.isStaff(ctx.member),
+        "You can't close someone else's ticket.",
+      );
       await ctx.reply(card({ description: 'Saving the transcript…' }));
       await tickets.close(ctx.channel, ctx.user, a.reason);
     },
@@ -155,7 +186,11 @@ module.exports = [
     async run(ctx, a) {
       current(ctx);
       staffOnly(ctx);
-      await ctx.channel.permissionOverwrites.edit(a.user.id, { ViewChannel: true, SendMessages: true, ReadMessageHistory: true });
+      await ctx.channel.permissionOverwrites.edit(a.user.id, {
+        ViewChannel: true,
+        SendMessages: true,
+        ReadMessageHistory: true,
+      });
       return ok(`Added <@${a.user.id}> to the ticket.`);
     },
   },
@@ -202,12 +237,17 @@ module.exports = [
     guildOnly: true,
     perms: [P.ManageMessages],
     run(ctx) {
-      const open = Object.entries(tickets.cfgOf(ctx.guild).open).filter(([id]) => ctx.guild.channels.cache.has(id));
+      const open = Object.entries(tickets.cfgOf(ctx.guild).open).filter(([id]) =>
+        ctx.guild.channels.cache.has(id),
+      );
       return card({
         title: `🎫 ${open.length} open ticket${open.length === 1 ? '' : 's'}`,
         description:
           open
-            .map(([id, t]) => `<#${id}> by <@${t.owner}>, ${ts(t.opened, 'R')}${t.claimedBy ? ` · <@${t.claimedBy}>` : ' · unclaimed'}`)
+            .map(
+              ([id, t]) =>
+                `<#${id}> by <@${t.owner}>, ${ts(t.opened, 'R')}${t.claimedBy ? ` · <@${t.claimedBy}>` : ' · unclaimed'}`,
+            )
             .join('\n') || 'All quiet.',
       });
     },

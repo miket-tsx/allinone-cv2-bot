@@ -15,7 +15,9 @@ module.exports = [
       const g = db.guild(ctx.guild.id);
       return card({
         title: '📜 Logging',
-        description: g.logChannel ? `Main log channel: <#${g.logChannel}>` : 'No main log channel yet. Set one with `setlogs`.',
+        description: g.logChannel
+          ? `Main log channel: <#${g.logChannel}>`
+          : 'No main log channel yet. Set one with `setlogs`.',
         fields: [
           ...Object.entries(LOG_TYPES).map(([k, what]) => [
             k,
@@ -32,14 +34,29 @@ module.exports = [
     description: 'Send one kind of log to its own channel ("reset" to use the main one)',
     ...admin,
     options: [
-      { name: 'type', type: 'string', required: true, lower: true, choices: Object.keys(LOG_TYPES), description: 'Which logs' },
-      { name: 'channel', type: 'channel', description: 'Where they go. Leave out to use the main log channel' },
+      {
+        name: 'type',
+        type: 'string',
+        required: true,
+        lower: true,
+        choices: Object.keys(LOG_TYPES),
+        description: 'Which logs',
+      },
+      {
+        name: 'channel',
+        type: 'channel',
+        description: 'Where they go. Leave out to use the main log channel',
+      },
     ],
     run(ctx, a) {
       if (a.channel) assert(a.channel.isTextBased(), 'That has to be a text channel.');
       db.guild(ctx.guild.id).logs[a.type] = a.channel?.id || null;
       db.save();
-      return ok(a.channel ? `${a.type} logs now go to ${a.channel}.` : `${a.type} logs go to the main log channel again.`);
+      return ok(
+        a.channel
+          ? `${a.type} logs now go to ${a.channel}.`
+          : `${a.type} logs go to the main log channel again.`,
+      );
     },
   },
   {
@@ -70,12 +87,18 @@ module.exports = [
       ];
       const cat = await ctx.guild.channels.create({ name: 'Logs', type: 4, permissionOverwrites: hidden });
       for (const type of Object.keys(LOG_TYPES)) {
-        const ch = await ctx.guild.channels.create({ name: `${type}-log`, parent: cat.id, permissionOverwrites: hidden });
+        const ch = await ctx.guild.channels.create({
+          name: `${type}-log`,
+          parent: cat.id,
+          permissionOverwrites: hidden,
+        });
         g.logs[type] = ch.id;
       }
       g.logChannel ??= g.logs.moderation;
       db.save();
-      return ok(`Made a hidden **Logs** category with ${Object.keys(LOG_TYPES).length} channels. Only admins can see it for now. Give your mod role access if they should too.`);
+      return ok(
+        `Made a hidden **Logs** category with ${Object.keys(LOG_TYPES).length} channels. Only admins can see it for now. Give your mod role access if they should too.`,
+      );
     },
   },
 ];

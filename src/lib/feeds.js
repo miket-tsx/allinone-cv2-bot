@@ -6,7 +6,9 @@ const { UserError } = require('./util');
 const UA = 'AllInOne-CV2-Bot/1.1 (feed checker)';
 
 async function getText(url) {
-  const res = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(15000) }).catch(() => null);
+  const res = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(15000) }).catch(
+    () => null,
+  );
   if (!res?.ok) throw new UserError(`Couldn't load ${url} (${res ? res.status : 'no answer'}).`);
   return res.text();
 }
@@ -20,7 +22,8 @@ const decode = (s) =>
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'")
     .trim();
-const tag = (block, name) => decode(block.match(new RegExp(`<${name}[^>]*>([\\s\\S]*?)</${name}>`, 'i'))?.[1]);
+const tag = (block, name) =>
+  decode(block.match(new RegExp(`<${name}[^>]*>([\\s\\S]*?)</${name}>`, 'i'))?.[1]);
 
 // Handles both RSS (<item>) and Atom (<entry>) feeds
 function parseXml(xml) {
@@ -42,7 +45,9 @@ async function youtubeChannelId(target) {
   if (direct) return direct;
   const handle = t.match(/@[\w.-]+/)?.[0] || `@${t.replace(/^.*\//, '')}`;
   const html = await getText(`https://www.youtube.com/${handle}`);
-  const id = html.match(/"(?:externalId|channelId)":"(UC[\w-]{22})"/)?.[1] || html.match(/channel\/(UC[\w-]{22})/)?.[1];
+  const id =
+    html.match(/"(?:externalId|channelId)":"(UC[\w-]{22})"/)?.[1] ||
+    html.match(/channel\/(UC[\w-]{22})/)?.[1];
   if (!id) throw new UserError(`I couldn't find a YouTube channel for ${handle}.`);
   return id;
 }
@@ -55,12 +60,18 @@ async function resolve(type, target) {
     return { target: id, label: items[0]?.author || target };
   }
   if (type === 'twitch') {
-    const name = target.replace(/^.*twitch\.tv\//, '').replace(/[^\w]/g, '').toLowerCase();
+    const name = target
+      .replace(/^.*twitch\.tv\//, '')
+      .replace(/[^\w]/g, '')
+      .toLowerCase();
     if (!name) throw new UserError("That doesn't look like a Twitch username.");
     return { target: name, label: name };
   }
   if (type === 'reddit') {
-    const sub = target.replace(/^.*\/r\//, '').replace(/^r\//, '').replace(/[^\w]/g, '');
+    const sub = target
+      .replace(/^.*\/r\//, '')
+      .replace(/^r\//, '')
+      .replace(/[^\w]/g, '');
     if (!sub) throw new UserError("That doesn't look like a subreddit.");
     await getText(`https://www.reddit.com/r/${sub}/new.json?limit=1`);
     return { target: sub, label: `r/${sub}` };
@@ -72,11 +83,17 @@ async function resolve(type, target) {
 }
 
 async function check(feed) {
-  if (feed.type === 'youtube') return parseXml(await getText(`https://www.youtube.com/feeds/videos.xml?channel_id=${feed.target}`));
+  if (feed.type === 'youtube')
+    return parseXml(await getText(`https://www.youtube.com/feeds/videos.xml?channel_id=${feed.target}`));
   if (feed.type === 'rss') return parseXml(await getText(feed.target));
   if (feed.type === 'reddit') {
     const json = JSON.parse(await getText(`https://www.reddit.com/r/${feed.target}/new.json?limit=10`));
-    return json.data.children.map(({ data: p }) => ({ id: p.id, title: p.title, url: `https://reddit.com${p.permalink}`, author: `u/${p.author}` }));
+    return json.data.children.map(({ data: p }) => ({
+      id: p.id,
+      title: p.title,
+      url: `https://reddit.com${p.permalink}`,
+      author: `u/${p.author}`,
+    }));
   }
   if (feed.type === 'twitch') {
     const uptime = await getText(`https://decapi.me/twitch/uptime/${feed.target}`);
@@ -84,7 +101,15 @@ async function check(feed) {
     const title = await getText(`https://decapi.me/twitch/title/${feed.target}`).catch(() => 'Live now');
     // One "item" per stream: the id changes whenever a new stream starts, roughly by start hour
     const started = Date.now() - parseUptime(uptime);
-    return [{ id: `live-${Math.floor(started / 3600_000)}`, title: title.trim(), url: `https://twitch.tv/${feed.target}`, author: feed.target, live: true }];
+    return [
+      {
+        id: `live-${Math.floor(started / 3600_000)}`,
+        title: title.trim(),
+        url: `https://twitch.tv/${feed.target}`,
+        author: feed.target,
+        live: true,
+      },
+    ];
   }
   return [];
 }

@@ -39,7 +39,9 @@ module.exports = [
     params: { query: 's! What to look for' },
     async run(env, a) {
       const hits = knowledge.search(env.guild.id, a.query, 4);
-      return hits.map((h) => `[${h.title}]\n${h.text}`).join('\n---\n') || 'Nothing in the server docs about that.';
+      return (
+        hits.map((h) => `[${h.title}]\n${h.text}`).join('\n---\n') || 'Nothing in the server docs about that.'
+      );
     },
   },
 ];

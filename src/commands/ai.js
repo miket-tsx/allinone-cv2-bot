@@ -4,7 +4,7 @@ const { PermissionFlagsBits: P } = require('discord.js');
 const db = require('../lib/db');
 const knowledge = require('../ai/knowledge');
 const guard = require('../ai/guard');
-const { chat } = require('../ai/groq');
+const { chat, check } = require('../ai/groq');
 const { card, ok, C, trunc } = require('../lib/ui');
 const { assert, ts } = require('../lib/util');
 
@@ -29,7 +29,10 @@ module.exports = [
     options: [{ name: 'question', type: 'string', required: true, description: 'What you want to know' }],
     async run(ctx, a) {
       const hits = knowledge.search(ctx.guild.id, a.question, 5);
-      assert(hits.length, "I couldn't find anything about that in this server's docs. A staff member can add docs with `aidocadd`.");
+      assert(
+        hits.length,
+        "I couldn't find anything about that in this server's docs. A staff member can add docs with `aidocadd`.",
+      );
       const reply = await chat({
         temperature: 0.2,
         messages: [
@@ -44,14 +47,21 @@ module.exports = [
           { role: 'user', content: a.question },
         ],
       });
-      return card({ title: `❓ ${trunc(a.question, 150)}`, description: trunc(reply.content, 3000), footer: 'Answered from server docs by AI. It can still get things wrong.', color: C.info });
+      return card({
+        title: `❓ ${trunc(a.question, 150)}`,
+        description: trunc(reply.content, 3000),
+        footer: 'Answered from server docs by AI. It can still get things wrong.',
+        color: C.info,
+      });
     },
   },
   {
     name: 'airemember',
     description: 'Teach the AI staff a fact about this server',
     ...staff,
-    options: [{ name: 'fact', type: 'string', required: true, description: 'e.g. "Our mods are the Guardians role"' }],
+    options: [
+      { name: 'fact', type: 'string', required: true, description: 'e.g. "Our mods are the Guardians role"' },
+    ],
     run(ctx, a) {
       const m = knowledge.remember(ctx.guild.id, a.fact, ctx.user.id);
       return ok(`Got it, I'll remember that. (\`${m.id}\`)`);
@@ -61,7 +71,9 @@ module.exports = [
     name: 'aiforget',
     description: 'Make the AI staff forget something',
     ...staff,
-    options: [{ name: 'memory', type: 'string', required: true, description: 'Memory ID or a few words from it' }],
+    options: [
+      { name: 'memory', type: 'string', required: true, description: 'Memory ID or a few words from it' },
+    ],
     run(ctx, a) {
       const m = knowledge.forget(ctx.guild.id, a.memory);
       assert(m, "I don't remember anything like that.");
@@ -76,7 +88,9 @@ module.exports = [
       const list = db.guild(ctx.guild.id).ai.memories;
       return card({
         title: `🧠 ${list.length}/${knowledge.MAX_MEMORIES} memories`,
-        description: list.map((m) => `\`${m.id}\` ${trunc(m.text, 120)} (<@${m.by}>, ${ts(m.at, 'R')})`).join('\n') || 'Nothing yet. Teach me with `airemember`.',
+        description:
+          list.map((m) => `\`${m.id}\` ${trunc(m.text, 120)} (<@${m.by}>, ${ts(m.at, 'R')})`).join('\n') ||
+          'Nothing yet. Teach me with `airemember`.',
         color: C.info,
       });
     },
@@ -86,7 +100,13 @@ module.exports = [
     description: 'Add or replace a server doc (rules, FAQ, guides) the AI answers from',
     ...staff,
     options: [
-      { name: 'title', type: 'string', required: true, rest: false, description: 'Doc name, one word or "in quotes"' },
+      {
+        name: 'title',
+        type: 'string',
+        required: true,
+        rest: false,
+        description: 'Doc name, one word or "in quotes"',
+      },
       { name: 'text', type: 'string', description: 'The doc text (or attach a .txt / .md file)' },
     ],
     async run(ctx, a) {
@@ -94,7 +114,9 @@ module.exports = [
       assert(text?.trim(), 'Give me the doc text, or attach a .txt or .md file.');
       const doc = knowledge.addDoc(ctx.guild.id, a.title, text, ctx.user.id);
       assert(doc, `This server already has ${knowledge.MAX_DOCS} docs. Remove one first.`);
-      return ok(`Saved **${doc.title}** (${doc.text.length.toLocaleString()} characters, ${knowledge.chunks(doc).length} sections). People can ask about it with \`askdocs\` or by mentioning me.`);
+      return ok(
+        `Saved **${doc.title}** (${doc.text.length.toLocaleString()} characters, ${knowledge.chunks(doc).length} sections). People can ask about it with \`askdocs\` or by mentioning me.`,
+      );
     },
   },
   {
@@ -105,7 +127,13 @@ module.exports = [
       const docs = db.guild(ctx.guild.id).ai.knowledge;
       return card({
         title: `📚 ${docs.length} doc${docs.length === 1 ? '' : 's'}`,
-        description: docs.map((d) => `\`${d.id}\` **${d.title}**: ${d.text.length.toLocaleString()} chars, updated ${ts(d.at, 'R')}`).join('\n') || 'No docs yet. Staff can add one with `aidocadd`.',
+        description:
+          docs
+            .map(
+              (d) =>
+                `\`${d.id}\` **${d.title}**: ${d.text.length.toLocaleString()} chars, updated ${ts(d.at, 'R')}`,
+            )
+            .join('\n') || 'No docs yet. Staff can add one with `aidocadd`.',
         color: C.info,
       });
     },
@@ -123,27 +151,39 @@ module.exports = [
   },
   {
     name: 'aimod',
-    description: 'Set up AI moderation (AI safety model). Off by default',
+    description: 'Set up AI moderation (GPT-OSS Safeguard on Groq). Off by default',
     ...staff,
     options: [
       { name: 'enabled', type: 'boolean', description: 'Turn it on or off' },
-      { name: 'action', type: 'string', lower: true, choices: ['flag', 'delete'], description: 'Flag to the mod log, or delete too' },
-      { name: 'channel', type: 'channel', description: 'Add or remove a channel to watch (none = all channels)' },
+      {
+        name: 'action',
+        type: 'string',
+        lower: true,
+        choices: ['flag', 'delete'],
+        description: 'Flag to the mod log, or delete too',
+      },
+      {
+        name: 'channel',
+        type: 'channel',
+        description: 'Add or remove a channel to watch (none = all channels)',
+      },
     ],
     run(ctx, a) {
       const cfg = db.guild(ctx.guild.id).ai.moderation;
-      if (a.enabled !== undefined) assert(!a.enabled || process.env.GROQ_API_KEY, 'AI moderation needs GROQ_API_KEY in .env first.');
+      if (a.enabled !== undefined)
+        assert(!a.enabled || process.env.GROQ_API_KEY, 'AI moderation needs GROQ_API_KEY in .env first.');
       if (a.enabled !== undefined) cfg.enabled = a.enabled;
       if (a.action) cfg.action = a.action;
       if (a.channel) {
-        if (cfg.channels.includes(a.channel.id)) cfg.channels = cfg.channels.filter((c) => c !== a.channel.id);
+        if (cfg.channels.includes(a.channel.id))
+          cfg.channels = cfg.channels.filter((c) => c !== a.channel.id);
         else cfg.channels.push(a.channel.id);
       }
       db.save();
       return card({
         title: '🤖 AI moderation',
         description:
-          'The AI safety model reads messages and flags harmful ones (hate, threats, sexual content, self-harm and so on). ' +
+          'The AI reads messages and flags harmful ones (hate, threats, sexual content, self-harm and so on). ' +
           'Mods and people with Manage Messages are skipped. It makes mistakes, so treat it as a helper, not a judge.',
         fields: [
           ['Status', cfg.enabled ? '🟢 On' : '⚫ Off'],
@@ -152,6 +192,25 @@ module.exports = [
           ['Ignored categories', guard.DEFAULT_IGNORE.map((c) => guard.CATEGORIES[c]).join(', ')],
         ],
         color: cfg.enabled ? C.success : C.info,
+      });
+    },
+  },
+  {
+    name: 'aistatus',
+    description: 'Check that the AI is set up right and see which Groq models it uses',
+    ...staff,
+    defer: true,
+    cooldown: 15,
+    async run() {
+      const r = await check();
+      return card({
+        title: r.ok ? '🟢 AI is working' : '🔴 AI is not working',
+        description: r.message,
+        fields: r.picks
+          ? Object.entries(r.picks).map(([job, m]) => [job, m ? `\`${m}\`` : 'nothing available'])
+          : [],
+        footer: 'Models are picked automatically when the ones in .env are retired.',
+        color: r.ok ? C.success : C.error,
       });
     },
   },

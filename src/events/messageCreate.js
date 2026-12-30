@@ -11,6 +11,7 @@ const counting = require('../lib/counting');
 const guard = require('../ai/guard');
 const { isOn } = require('../lib/features');
 const custom = require('../commands/customcommands');
+const m2d = require('../lib/m2d');
 
 const DEFAULT_PREFIX = process.env.DEFAULT_PREFIX || '!';
 
@@ -25,6 +26,8 @@ module.exports = {
       // Automod goes first: a deleted message shouldn't earn XP, count or trigger anything else
       if (await automod.check(message).catch((e) => console.error('[automod]', e))) return;
       if (await counting.check(message).catch((e) => console.error('[counting]', e))) return;
+      // Discord -> Minecraft bridge. Filtered messages never make it into game chat.
+      m2d.relayDiscordToMc(message).catch(() => {});
       // AI moderation runs in the background, it's slower and never blocks commands
       guard.moderate(message).catch(() => {});
       // Skip the clear when they're running the afk command itself, otherwise it'd undo the status they're setting
@@ -90,7 +93,10 @@ module.exports = {
         db.save();
         const args = body.slice(name.length).trim();
         return message.channel
-          .send({ ...card({ description: custom.render(cc, message, args), color: C.info }), allowedMentions: { parse: ['users'] } })
+          .send({
+            ...card({ description: custom.render(cc, message, args), color: C.info }),
+            allowedMentions: { parse: ['users'] },
+          })
           .catch(() => {});
       }
       if (used !== prefix && aiOn) await aiStaff.handle(client, message, body);

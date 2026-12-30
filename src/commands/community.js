@@ -1,19 +1,45 @@
-const { PermissionFlagsBits: P, ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } = require('discord.js');
+const {
+  PermissionFlagsBits: P,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  MessageFlags,
+} = require('discord.js');
 const db = require('../lib/db');
 const { card, ok, C } = require('../lib/ui');
 const { assert, ts } = require('../lib/util');
 
 const admin = { guildOnly: true, perms: [P.ManageGuild] };
 const eph = (p) => ({ ...p, flags: (p.flags || 0) | MessageFlags.Ephemeral });
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const STATUS = { open: ['💡', C.primary, 'Open for votes'], approved: ['✅', C.success, 'Approved'], denied: ['❌', C.error, 'Denied'], considering: ['🤔', C.warn, 'Under consideration'] };
+const MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+const STATUS = {
+  open: ['💡', C.primary, 'Open for votes'],
+  approved: ['✅', C.success, 'Approved'],
+  denied: ['❌', C.error, 'Denied'],
+  considering: ['🤔', C.warn, 'Under consideration'],
+};
 
 function suggestionCard(s) {
   const [icon, color, label] = STATUS[s.status];
   const up = s.up.length;
   const down = s.down.length;
   const total = up + down;
-  const bar = total ? `${'🟩'.repeat(Math.round((up / total) * 10))}${'🟥'.repeat(10 - Math.round((up / total) * 10))}` : '';
+  const bar = total
+    ? `${'🟩'.repeat(Math.round((up / total) * 10))}${'🟥'.repeat(10 - Math.round((up / total) * 10))}`
+    : '';
   return card({
     title: `${icon} Suggestion #${s.n}`,
     description: s.text,
@@ -28,8 +54,14 @@ function suggestionCard(s) {
       s.status === 'open' || s.status === 'considering'
         ? [
             new ActionRowBuilder().addComponents(
-              new ButtonBuilder().setCustomId(`suggest:up:${s.n}`).setEmoji('👍').setStyle(ButtonStyle.Success),
-              new ButtonBuilder().setCustomId(`suggest:down:${s.n}`).setEmoji('👎').setStyle(ButtonStyle.Danger),
+              new ButtonBuilder()
+                .setCustomId(`suggest:up:${s.n}`)
+                .setEmoji('👍')
+                .setStyle(ButtonStyle.Success),
+              new ButtonBuilder()
+                .setCustomId(`suggest:down:${s.n}`)
+                .setEmoji('👎')
+                .setStyle(ButtonStyle.Danger),
             ),
           ]
         : [],
@@ -43,10 +75,19 @@ async function setStatus(ctx, n, status, note) {
   s.status = status;
   s.note = note || null;
   db.save();
-  const msg = await ctx.guild.channels.cache.get(s.channelId)?.messages.fetch(s.messageId).catch(() => null);
+  const msg = await ctx.guild.channels.cache
+    .get(s.channelId)
+    ?.messages.fetch(s.messageId)
+    .catch(() => null);
   await msg?.edit(suggestionCard(s));
   const author = await ctx.client.users.fetch(s.author).catch(() => null);
-  author?.send(card({ description: `Your suggestion #${n} in **${ctx.guild.name}** was marked **${STATUS[status][2].toLowerCase()}**.${note ? `\n> ${note}` : ''}` })).catch(() => {});
+  author
+    ?.send(
+      card({
+        description: `Your suggestion #${n} in **${ctx.guild.name}** was marked **${STATUS[status][2].toLowerCase()}**.${note ? `\n> ${note}` : ''}`,
+      }),
+    )
+    .catch(() => {});
   return ok(`Suggestion #${n} is now ${STATUS[status][2].toLowerCase()}.`);
 }
 
@@ -74,7 +115,9 @@ module.exports = [
       db.save();
       return card({
         title: `${cfg.emoji} Starboard`,
-        description: cfg.channel ? `Messages with ${cfg.threshold}+ ${cfg.emoji} get pinned to <#${cfg.channel}>.` : 'Not set up yet. Run `starboard #channel`.',
+        description: cfg.channel
+          ? `Messages with ${cfg.threshold}+ ${cfg.emoji} get pinned to <#${cfg.channel}>.`
+          : 'Not set up yet. Run `starboard #channel`.',
         fields: [['Self-stars count', cfg.selfStar ? 'Yes' : 'No']],
         color: C.eco,
       });
@@ -113,7 +156,17 @@ module.exports = [
       const cfg = db.guild(ctx.guild.id).suggestions;
       const ch = ctx.guild.channels.cache.get(cfg.channel);
       assert(ch, "Suggestions aren't set up here yet. An admin can run `suggestchannel`.");
-      const s = { n: ++cfg.counter, author: ctx.user.id, text: a.idea.slice(0, 2000), status: 'open', up: [], down: [], note: null, channelId: ch.id, at: Date.now() };
+      const s = {
+        n: ++cfg.counter,
+        author: ctx.user.id,
+        text: a.idea.slice(0, 2000),
+        status: 'open',
+        up: [],
+        down: [],
+        note: null,
+        channelId: ch.id,
+        at: Date.now(),
+      };
       const msg = await ch.send({ ...suggestionCard(s), allowedMentions: { parse: [] } });
       s.messageId = msg.id;
       cfg.items[s.n] = s;
@@ -123,7 +176,8 @@ module.exports = [
     },
     async onComponent(i, [dir, n]) {
       const s = db.guild(i.guild.id).suggestions.items[n];
-      if (!s || !['open', 'considering'].includes(s.status)) return i.reply(eph(card({ description: 'Voting on this one is closed.', color: C.warn })));
+      if (!s || !['open', 'considering'].includes(s.status))
+        return i.reply(eph(card({ description: 'Voting on this one is closed.', color: C.warn })));
       const [mine, other] = dir === 'up' ? [s.up, s.down] : [s.down, s.up];
       if (other.includes(i.user.id)) other.splice(other.indexOf(i.user.id), 1);
       if (mine.includes(i.user.id)) mine.splice(mine.indexOf(i.user.id), 1);
@@ -141,7 +195,13 @@ module.exports = [
       { name: 'number', type: 'integer', required: true, min: 1, description: 'Suggestion number' },
       { name: 'note', type: 'string', description: 'Optional note for the author' },
     ],
-    run: (ctx, a) => setStatus(ctx, a.number, { approve: 'approved', deny: 'denied', consider: 'considering' }[verb], a.note),
+    run: (ctx, a) =>
+      setStatus(
+        ctx,
+        a.number,
+        { approve: 'approved', deny: 'denied', consider: 'considering' }[verb],
+        a.note,
+      ),
   })),
   // ---- counting ----
   {
@@ -157,7 +217,9 @@ module.exports = [
       const cfg = db.guild(ctx.guild.id).counting;
       Object.assign(cfg, { channel: a.channel.id, current: 0, lastUser: null, math: a.math ?? true });
       db.save();
-      return ok(`Counting starts in ${a.channel}. First number is **1**, and nobody can count twice in a row.`);
+      return ok(
+        `Counting starts in ${a.channel}. First number is **1**, and nobody can count twice in a row.`,
+      );
     },
   },
   {
@@ -167,7 +229,15 @@ module.exports = [
     run(ctx) {
       const cfg = db.guild(ctx.guild.id).counting;
       assert(cfg.channel, 'There is no counting channel here.');
-      return card({ title: '🔢 Counting', fields: [['Channel', `<#${cfg.channel}>`], ['Current', cfg.current], ['Next', cfg.current + 1], ['Best ever', cfg.best]] });
+      return card({
+        title: '🔢 Counting',
+        fields: [
+          ['Channel', `<#${cfg.channel}>`],
+          ['Current', cfg.current],
+          ['Next', cfg.current + 1],
+          ['Best ever', cfg.best],
+        ],
+      });
     },
   },
   {
@@ -196,9 +266,11 @@ module.exports = [
   // ---- birthdays ----
   {
     name: 'birthday',
-    description: "Save your birthday (month and day) so the server can celebrate",
+    description: 'Save your birthday (month and day) so the server can celebrate',
     aliases: ['bday'],
-    options: [{ name: 'date', type: 'string', required: true, description: 'Like 14 March, March 14 or 03-14' }],
+    options: [
+      { name: 'date', type: 'string', required: true, description: 'Like 14 March, March 14 or 03-14' },
+    ],
     run(ctx, a) {
       const s = a.date.trim().toLowerCase();
       let month;
@@ -240,14 +312,21 @@ module.exports = [
         .map((x) => {
           const [mo, d] = x.b.split('-').map(Number);
           let next = new Date(Date.UTC(now.getUTCFullYear(), mo - 1, d));
-          if (next < new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))) next = new Date(Date.UTC(now.getUTCFullYear() + 1, mo - 1, d));
+          if (next < new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())))
+            next = new Date(Date.UTC(now.getUTCFullYear() + 1, mo - 1, d));
           return { ...x, next };
         })
         .sort((a, b) => a.next - b.next)
         .slice(0, 15);
       return card({
         title: '🎂 Upcoming birthdays',
-        description: list.map((x) => `**${x.m.displayName}**: ${x.next.getUTCDate()} ${MONTHS[x.next.getUTCMonth()]} (${ts(x.next, 'R')})`).join('\n') || 'Nobody has saved a birthday yet. Use `birthday`!',
+        description:
+          list
+            .map(
+              (x) =>
+                `**${x.m.displayName}**: ${x.next.getUTCDate()} ${MONTHS[x.next.getUTCMonth()]} (${ts(x.next, 'R')})`,
+            )
+            .join('\n') || 'Nobody has saved a birthday yet. Use `birthday`!',
         color: C.fun,
       });
     },
@@ -269,8 +348,9 @@ module.exports = [
       cfg.role = a.role?.id || null;
       if (a.message) cfg.message = a.message.slice(0, 1000);
       db.save();
-      return ok(`Birthdays get announced in ${a.channel} around midnight UTC${a.role ? `, and the birthday person gets ${a.role} for the day` : ''}.`);
+      return ok(
+        `Birthdays get announced in ${a.channel} around midnight UTC${a.role ? `, and the birthday person gets ${a.role} for the day` : ''}.`,
+      );
     },
   },
 ];
-

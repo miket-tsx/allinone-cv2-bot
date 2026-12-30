@@ -82,6 +82,8 @@ async function convert(ctx, o, tok) {
       return resolveChannel(ctx, tok) ?? undefined;
     case 'role':
       return resolveRole(ctx, tok) ?? undefined;
+    case 'attachment':
+      return tok;
     default:
       return tok;
   }
@@ -159,6 +161,9 @@ function parseSlash(ctx, cmd) {
         break;
       case 'role':
         v = io.getRole(o.name);
+        break;
+      case 'attachment':
+        v = io.getAttachment(o.name);
         break;
       default:
         v = io.getString(o.name);

@@ -18,17 +18,34 @@ const admin = { guildOnly: true, perms: [P.Administrator] };
 const KEEP = 10;
 const newId = () => Math.random().toString(36).slice(2, 8);
 const mine = (guildId) => db.data.backups.filter((b) => b.guildId === guildId);
-const COPY_TYPES = [ChannelType.GuildCategory, ChannelType.GuildText, ChannelType.GuildVoice, ChannelType.GuildAnnouncement, ChannelType.GuildStageVoice, ChannelType.GuildForum];
+const COPY_TYPES = [
+  ChannelType.GuildCategory,
+  ChannelType.GuildText,
+  ChannelType.GuildVoice,
+  ChannelType.GuildAnnouncement,
+  ChannelType.GuildStageVoice,
+  ChannelType.GuildForum,
+];
 
 function snapshot(guild) {
   const roleName = (id) => (id === guild.id ? '@everyone' : guild.roles.cache.get(id)?.name);
   const roles = guild.roles.cache
     .filter((r) => !r.managed && r.id !== guild.id)
     .sort((a, b) => b.position - a.position)
-    .map((r) => ({ name: r.name, color: r.color, hoist: r.hoist, mentionable: r.mentionable, permissions: r.permissions.bitfield.toString() }));
+    .map((r) => ({
+      name: r.name,
+      color: r.color,
+      hoist: r.hoist,
+      mentionable: r.mentionable,
+      permissions: r.permissions.bitfield.toString(),
+    }));
   const channels = guild.channels.cache
     .filter((c) => COPY_TYPES.includes(c.type))
-    .sort((a, b) => (a.type === ChannelType.GuildCategory ? -1 : 0) - (b.type === ChannelType.GuildCategory ? -1 : 0) || a.rawPosition - b.rawPosition)
+    .sort(
+      (a, b) =>
+        (a.type === ChannelType.GuildCategory ? -1 : 0) - (b.type === ChannelType.GuildCategory ? -1 : 0) ||
+        a.rawPosition - b.rawPosition,
+    )
     .map((c) => ({
       name: c.name,
       type: c.type,
@@ -40,7 +57,11 @@ function snapshot(guild) {
       // Member-specific overrides are skipped: people come and go, roles are what matters
       overwrites: c.permissionOverwrites.cache
         .filter((o) => o.type === 0 && roleName(o.id))
-        .map((o) => ({ role: roleName(o.id), allow: o.allow.bitfield.toString(), deny: o.deny.bitfield.toString() })),
+        .map((o) => ({
+          role: roleName(o.id),
+          allow: o.allow.bitfield.toString(),
+          deny: o.deny.bitfield.toString(),
+        })),
     }));
   return {
     name: guild.name,
@@ -60,7 +81,9 @@ function snapshot(guild) {
 function diff(guild, data) {
   const roleNames = new Set(guild.roles.cache.map((r) => r.name));
   const key = (c) => `${c.type}:${c.parent || ''}:${c.name}`;
-  const existing = new Set(guild.channels.cache.map((c) => key({ type: c.type, parent: c.parent?.name, name: c.name })));
+  const existing = new Set(
+    guild.channels.cache.map((c) => key({ type: c.type, parent: c.parent?.name, name: c.name })),
+  );
   return {
     roles: data.roles.filter((r) => !roleNames.has(r.name)),
     channels: data.channels.filter((c) => !existing.has(key(c))),
@@ -74,15 +97,27 @@ async function restore(guild, data, reason) {
   const failed = [];
   for (const r of todo.roles.slice(0, 100)) {
     await guild.roles
-      .create({ name: r.name, color: r.color, hoist: r.hoist, mentionable: r.mentionable, permissions: BigInt(r.permissions), reason })
+      .create({
+        name: r.name,
+        color: r.color,
+        hoist: r.hoist,
+        mentionable: r.mentionable,
+        permissions: BigInt(r.permissions),
+        reason,
+      })
       .then(() => roles++)
       .catch(() => failed.push(`role ${r.name}`));
   }
-  const roleId = (name) => (name === '@everyone' ? guild.id : guild.roles.cache.find((r) => r.name === name)?.id);
+  const roleId = (name) =>
+    name === '@everyone' ? guild.id : guild.roles.cache.find((r) => r.name === name)?.id;
   // Categories first so channels have somewhere to go
-  const ordered = [...todo.channels].sort((a, b) => (b.type === ChannelType.GuildCategory) - (a.type === ChannelType.GuildCategory));
+  const ordered = [...todo.channels].sort(
+    (a, b) => (b.type === ChannelType.GuildCategory) - (a.type === ChannelType.GuildCategory),
+  );
   for (const c of ordered.slice(0, 200)) {
-    const parent = c.parent ? guild.channels.cache.find((x) => x.type === ChannelType.GuildCategory && x.name === c.parent)?.id : null;
+    const parent = c.parent
+      ? guild.channels.cache.find((x) => x.type === ChannelType.GuildCategory && x.name === c.parent)?.id
+      : null;
     await guild.channels
       .create({
         name: c.name,
@@ -107,9 +142,11 @@ const eph = (p) => ({ ...p, flags: (p.flags || 0) | MessageFlags.Ephemeral });
 
 // Restore buttons. Their custom IDs start with backup:, so they land here
 async function onRestoreClick(i, [action, id, userId]) {
-  if (i.user.id !== userId) return i.reply(eph(card({ description: 'Only the person who asked can press that.', color: C.warn })));
+  if (i.user.id !== userId)
+    return i.reply(eph(card({ description: 'Only the person who asked can press that.', color: C.warn })));
   if (action === 'cancel') return i.update(card({ description: 'Cancelled. Nothing changed.' }));
-  if (!i.member.permissions.has(P.Administrator)) return i.reply(eph(card({ description: 'You need Administrator for that.', color: C.warn })));
+  if (!i.member.permissions.has(P.Administrator))
+    return i.reply(eph(card({ description: 'You need Administrator for that.', color: C.warn })));
   const b = mine(i.guild.id).find((x) => x.id === id);
   if (!b) return i.update(card({ description: 'That backup is gone.', color: C.error }));
   await i.update(card({ description: '⏳ Restoring… this can take a minute with lots of channels.' }));
@@ -136,11 +173,18 @@ module.exports = [
       db.data.backups.push(b);
       // Only the newest few per server are kept
       if (list.length + 1 > KEEP) {
-        const drop = new Set(list.sort((x, y) => x.at - y.at).slice(0, list.length + 1 - KEEP).map((x) => x.id));
+        const drop = new Set(
+          list
+            .sort((x, y) => x.at - y.at)
+            .slice(0, list.length + 1 - KEEP)
+            .map((x) => x.id),
+        );
         db.data.backups = db.data.backups.filter((x) => !(x.guildId === ctx.guild.id && drop.has(x.id)));
       }
       db.save();
-      return ok(`Backup \`${b.id}\` saved: ${data.roles.length} roles and ${data.channels.length} channels. I keep the last ${KEEP}.`);
+      return ok(
+        `Backup \`${b.id}\` saved: ${data.roles.length} roles and ${data.channels.length} channels. I keep the last ${KEEP}.`,
+      );
     },
   },
   {
@@ -151,7 +195,13 @@ module.exports = [
       const list = mine(ctx.guild.id).sort((a, b) => b.at - a.at);
       return card({
         title: `💾 ${list.length} backup${list.length === 1 ? '' : 's'}`,
-        description: list.map((b) => `\`${b.id}\` ${ts(b.at, 'R')} by <@${b.by}>: ${b.data.roles.length} roles, ${b.data.channels.length} channels`).join('\n') || 'None yet. Make one with `backup`.',
+        description:
+          list
+            .map(
+              (b) =>
+                `\`${b.id}\` ${ts(b.at, 'R')} by <@${b.by}>: ${b.data.roles.length} roles, ${b.data.channels.length} channels`,
+            )
+            .join('\n') || 'None yet. Make one with `backup`.',
       });
     },
   },
@@ -165,21 +215,42 @@ module.exports = [
       const b = mine(ctx.guild.id).find((x) => x.id === a.id);
       assert(b, 'No backup with that ID.');
       const todo = diff(ctx.guild, b.data);
-      assert(todo.roles.length || todo.channels.length, 'Nothing is missing. Everything in that backup is still here.');
+      assert(
+        todo.roles.length || todo.channels.length,
+        'Nothing is missing. Everything in that backup is still here.',
+      );
       return card({
         title: `Restore backup ${b.id}?`,
         description:
           `This creates **${todo.roles.length} roles** and **${todo.channels.length} channels** that are in the backup but not here now. ` +
           "Nothing gets deleted or overwritten. Messages can't be restored, Discord doesn't allow that.",
         fields: [
-          ['Roles', todo.roles.slice(0, 15).map((r) => r.name).join(', ') + (todo.roles.length > 15 ? '…' : '')],
-          ['Channels', todo.channels.slice(0, 15).map((c) => c.name).join(', ') + (todo.channels.length > 15 ? '…' : '')],
+          [
+            'Roles',
+            todo.roles
+              .slice(0, 15)
+              .map((r) => r.name)
+              .join(', ') + (todo.roles.length > 15 ? '…' : ''),
+          ],
+          [
+            'Channels',
+            todo.channels
+              .slice(0, 15)
+              .map((c) => c.name)
+              .join(', ') + (todo.channels.length > 15 ? '…' : ''),
+          ],
         ],
         color: C.warn,
         rows: [
           new ActionRowBuilder().addComponents(
-            new ButtonBuilder().setCustomId(`backup:go:${b.id}:${ctx.user.id}`).setLabel('Restore').setStyle(ButtonStyle.Danger),
-            new ButtonBuilder().setCustomId(`backup:cancel:${b.id}:${ctx.user.id}`).setLabel('Cancel').setStyle(ButtonStyle.Secondary),
+            new ButtonBuilder()
+              .setCustomId(`backup:go:${b.id}:${ctx.user.id}`)
+              .setLabel('Restore')
+              .setStyle(ButtonStyle.Danger),
+            new ButtonBuilder()
+              .setCustomId(`backup:cancel:${b.id}:${ctx.user.id}`)
+              .setLabel('Cancel')
+              .setStyle(ButtonStyle.Secondary),
           ),
         ],
       });
@@ -206,7 +277,9 @@ module.exports = [
     async run(ctx, a) {
       const data = a.id ? mine(ctx.guild.id).find((x) => x.id === a.id)?.data : snapshot(ctx.guild);
       assert(data, 'No backup with that ID.');
-      const file = new AttachmentBuilder(Buffer.from(JSON.stringify(data, null, 2)), { name: `backup-${ctx.guild.id}-${a.id || 'now'}.json` });
+      const file = new AttachmentBuilder(Buffer.from(JSON.stringify(data, null, 2)), {
+        name: `backup-${ctx.guild.id}-${a.id || 'now'}.json`,
+      });
       await ctx.reply(ok(`Here's the backup: ${data.roles.length} roles, ${data.channels.length} channels.`));
       // Components V2 messages can't carry loose files, so the file goes in a plain message
       if (ctx.isSlash) await ctx.interaction.followUp({ files: [file], flags: MessageFlags.Ephemeral });

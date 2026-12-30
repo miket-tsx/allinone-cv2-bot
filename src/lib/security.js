@@ -19,7 +19,9 @@ async function onJoin(member) {
   const ageDays = (now - member.user.createdTimestamp) / 86400_000;
   if (cfg.minAccountDays && ageDays < cfg.minAccountDays) {
     await member
-      .send(`Your account is a bit too new to join **${member.guild.name}**. Try again in ${Math.ceil(cfg.minAccountDays - ageDays)} days.`)
+      .send(
+        `Your account is a bit too new to join **${member.guild.name}**. Try again in ${Math.ceil(cfg.minAccountDays - ageDays)} days.`,
+      )
       .catch(() => {});
     await member.kick(`Anti-raid: account younger than ${cfg.minAccountDays} days`).catch(() => {});
     return sendLog(member.guild, {
@@ -63,7 +65,15 @@ const WATCHED = {
   [A.MemberKick]: 'kick',
   [A.WebhookCreate]: 'webhookCreate',
 };
-const DANGEROUS = [P.Administrator, P.ManageGuild, P.ManageRoles, P.ManageChannels, P.BanMembers, P.KickMembers, P.ManageWebhooks];
+const DANGEROUS = [
+  P.Administrator,
+  P.ManageGuild,
+  P.ManageRoles,
+  P.ManageChannels,
+  P.BanMembers,
+  P.KickMembers,
+  P.ManageWebhooks,
+];
 const actions = new Map(); // `${guild}:${user}:${kind}` -> [timestamps]
 const punished = new Map();
 
@@ -110,9 +120,13 @@ async function contain(member, punishment) {
       await member.kick(reason);
       return 'kicked them';
     }
-    const risky = member.roles.cache.filter((r) => !r.managed && r.id !== member.guild.id && DANGEROUS.some((p) => r.permissions.has(p)));
+    const risky = member.roles.cache.filter(
+      (r) => !r.managed && r.id !== member.guild.id && DANGEROUS.some((p) => r.permissions.has(p)),
+    );
     await member.roles.remove(risky, reason);
-    return risky.size ? `removed ${risky.size} roles with admin powers: ${risky.map((r) => r.name).join(', ')}` : 'found no roles to strip';
+    return risky.size
+      ? `removed ${risky.size} roles with admin powers: ${risky.map((r) => r.name).join(', ')}`
+      : 'found no roles to strip';
   } catch {
     return 'tried to stop them, but their top role is above mine. Move my role higher!';
   }
